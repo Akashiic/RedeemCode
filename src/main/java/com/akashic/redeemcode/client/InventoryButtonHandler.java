@@ -18,8 +18,13 @@ import net.minecraftforge.client.event.GuiScreenEvent;
  */
 public final class InventoryButtonHandler {
 
-    private static final int REDEEM_ID = 0x41524331;
-    private static final int QUEST_ID = 0x41524332;
+    /*
+     * Mesmos ids dos botões do modpack antigo, de propósito: o port do FTB Library procura 52334
+     * (missões) e 987654 (resgate) para começar a coluna dos botões do FTB Chunks logo abaixo deles.
+     * Com outros ids, os botões do FTB caem em guiLeft-20 e ficam por cima dos nossos.
+     */
+    private static final int REDEEM_ID = 987654;
+    private static final int QUEST_ID = 52334;
     private static final int REDEEM_SIZE = 18;
     private static final int QUEST_SIZE = 16;
     /** Espaço entre o botão de resgate e o livro de missões, igual ao modpack antigo. */

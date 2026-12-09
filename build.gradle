@@ -62,5 +62,7 @@ if (project.hasProperty('previewSize')) {
 if (project.hasProperty('extraMods')) {
     tasks.named('runObfClient') {
         args '--mods', project.property('extraMods')
+        // Sem janela de progresso do FalsePatternLib/GTNHLib ao baixar dependências.
+        jvmArgs '-Djava.awt.headless=true'
     }
 }
