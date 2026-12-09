@@ -43,14 +43,24 @@ sourceSets {
 }
 
 // Prévia da tela sem servidor: gradle runClient -Ppreview=idle|typing|loading|success|error
-tasks.named('runClient') {
+// -Ppreview=inventory|inventory-quest abre um mundo plano e fotografa o inventário (use runObfClient
+// com mods de terceiros em run/mods, já que eles vêm ofuscados).
+['runClient', 'runObfClient'].each { name -> tasks.named(name) {
     if (project.hasProperty('preview')) {
         systemProperty 'akashicredeemcode.preview', project.property('preview')
     }
-}
+} }
 if (project.hasProperty('previewSize')) {
-    tasks.named('runClient') {
+    ['runClient', 'runObfClient'].each { name -> tasks.named(name) {
         def wh = project.property('previewSize').toString().split('x')
         args '--width', wh[0], '--height', wh[1]
+    } }
+}
+
+// Mods de terceiros para testar junto (runObfClient apaga run/obfuscated/mods a cada execução):
+// -PextraMods=extra/A.jar,extra/B.jar, caminhos relativos a run/obfuscated.
+if (project.hasProperty('extraMods')) {
+    tasks.named('runObfClient') {
+        args '--mods', project.property('extraMods')
     }
 }

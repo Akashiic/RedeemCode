@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+import com.akashic.redeemcode.AkashicRedeemCode;
 import com.akashic.redeemcode.client.fx.FxSettings;
 import com.akashic.redeemcode.client.screen.GuiRedeemCode;
 import com.akashic.redeemcode.common.CommonProxy;
@@ -30,6 +31,8 @@ public final class ClientProxy extends CommonProxy {
     private KeyBinding openKey;
     private boolean inventoryButton = true;
     private boolean questButton = true;
+    private int buttonX = -20;
+    private int buttonY = 2;
 
     @Override
     public void preInit(FMLPreInitializationEvent event) {
@@ -39,6 +42,10 @@ public final class ClientProxy extends CommonProxy {
         inventoryButton = cfg.getBoolean("inventoryButton", "client", true, "Mostra o botão de resgate no inventário.");
         questButton = cfg.getBoolean("questButton", "client", true,
                 "Mostra o botão de missões (BetterQuesting) embaixo do botão de resgate.");
+        buttonX = cfg.getInt("buttonX", "client", -20, -10000, 10000,
+                "Posição X da coluna de botões, relativa à borda esquerda do inventário.");
+        buttonY = cfg.getInt("buttonY", "client", 2, -10000, 10000,
+                "Posição Y da coluna de botões, relativa ao topo do inventário.");
         FxSettings.load(cfg);
         if (cfg.hasChanged()) {
             cfg.save();
@@ -53,11 +60,13 @@ public final class ClientProxy extends CommonProxy {
         FMLCommonHandler.instance().bus().register(this);
         boolean quests = questButton && QuestBook.available();
         if (inventoryButton || quests) {
-            MinecraftForge.EVENT_BUS.register(new InventoryButtonHandler(inventoryButton, quests));
+            MinecraftForge.EVENT_BUS.register(new InventoryButtonHandler(inventoryButton, quests, buttonX, buttonY));
         }
         final String preview = System.getProperty("akashicredeemcode.preview");
         if (preview != null) {
-            MinecraftForge.EVENT_BUS.register(new PreviewHandler(preview));
+            PreviewHandler previewHandler = new PreviewHandler(preview);
+            MinecraftForge.EVENT_BUS.register(previewHandler);
+            FMLCommonHandler.instance().bus().register(previewHandler);
         }
     }
 
@@ -124,13 +133,62 @@ public final class ClientProxy extends CommonProxy {
             this.mode = mode;
         }
 
+        private int ticks = -1;
+        private int shots;
+        private boolean launched;
+
         @SubscribeEvent
         public void onOpen(net.minecraftforge.client.event.GuiOpenEvent event) {
+            if (mode.startsWith("inventory")) {
+                if (event.gui instanceof net.minecraft.client.gui.GuiMainMenu && ticks < 0) {
+                    ticks = 0; // o mundo é criado no próximo tick, com o jogo já inicializado
+                }
+                return;
+            }
             if (event.gui instanceof net.minecraft.client.gui.GuiMainMenu) {
                 GuiRedeemCode screen = new GuiRedeemCode();
                 screen.applyPreview(mode);
                 event.gui = screen;
             }
+        }
+
+        /** inventory: abre o inventário, tira foto, clica no livro de missões, tira outra foto e fecha o jogo. */
+        @SubscribeEvent
+        public void onTick(TickEvent.ClientTickEvent event) {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (event.phase != TickEvent.Phase.END || ticks < 0) {
+                return;
+            }
+            if (!launched && mc.currentScreen instanceof net.minecraft.client.gui.GuiMainMenu) {
+                launched = true;
+                // Mundo plano em sobrevivência só para abrir o inventário de verdade.
+                net.minecraft.world.WorldSettings ws = new net.minecraft.world.WorldSettings(0L,
+                        net.minecraft.world.WorldSettings.GameType.SURVIVAL, false, false,
+                        net.minecraft.world.WorldType.FLAT);
+                mc.launchIntegratedServer("akashic-preview", "akashic-preview", ws);
+                return;
+            }
+            if (mc.thePlayer == null) {
+                return;
+            }
+            ticks++;
+            if (ticks == 60) {
+                ClientNetwork.pretendServerReadyForPreview();
+                mc.displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(mc.thePlayer));
+            } else if (ticks == 100 || ticks == 220) {
+                shot(mc);
+            } else if (ticks == 120 && mode.equals("inventory-quest")) {
+                QuestBook.open();
+            } else if (ticks == 240) {
+                mc.shutdown();
+            }
+        }
+
+        private void shot(Minecraft mc) {
+            net.minecraft.util.IChatComponent msg = net.minecraft.util.ScreenShotHelper.saveScreenshot(
+                    mc.mcDataDir, "preview-" + mode + "-" + (shots++) + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            AkashicRedeemCode.LOG.info("Preview screenshot: " + (msg == null ? "?" : msg.getUnformattedText()));
         }
     }
 }

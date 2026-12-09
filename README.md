@@ -99,6 +99,7 @@ Cliente: `config/akashicredeemcode-client.cfg`
 
 - `client.inventoryButton`: mostra o botão no inventário.
 - `client.questButton`: mostra o botão de missões (livro do BetterQuesting) centralizado embaixo do botão de resgate. Só aparece se o BetterQuesting estiver instalado, e volta para a última tela de missões aberta.
+- `client.buttonX` / `client.buttonY` (padrão -20 / 2): posição da coluna de botões relativa ao canto superior esquerdo do inventário, igual ao `invbutton.cfg` antigo.
 - `efeitos.qualidade`: `ALTO` (shaders, partículas completas), `MEDIO`, `BAIXO` ou `DESLIGADO`.
 - `efeitos.reduzirMovimento`: corta tremidas, onda de choque e flashes.
 - `sons.volume`: 0.0 a 1.0, multiplica todos os sons da tela.

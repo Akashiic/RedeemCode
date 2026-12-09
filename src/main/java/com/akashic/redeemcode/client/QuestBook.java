@@ -34,7 +34,7 @@ final class QuestBook {
     }
 
     static void open() {
-        if (!resolve()) {
+        if (!available()) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();

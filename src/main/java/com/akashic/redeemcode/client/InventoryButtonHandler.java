@@ -4,30 +4,37 @@ import com.akashic.redeemcode.client.ui.UiAssets;
 import com.akashic.redeemcode.client.ui.UiDraw;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.relauncher.ReflectionHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraftforge.client.event.GuiScreenEvent;
 
 /**
- * Coluna de botões acima do canto direito do inventário: a estrela dourada abre a tela de resgate,
- * e logo abaixo dela, centralizado, fica o livro de missões do BetterQuesting.
+ * Coluna de botões na lateral esquerda do inventário, no mesmo lugar do modpack antigo:
+ * em cima a estrela dourada (resgate), embaixo e centralizado o livro de missões do BetterQuesting.
  */
 public final class InventoryButtonHandler {
 
     private static final int REDEEM_ID = 0x41524331;
     private static final int QUEST_ID = 0x41524332;
-    private static final int REDEEM_SIZE = 20;
+    private static final int REDEEM_SIZE = 18;
     private static final int QUEST_SIZE = 16;
-    private static final int GAP = 2;
+    /** Espaço entre o botão de resgate e o livro de missões, igual ao modpack antigo. */
+    private static final int GAP = 5;
 
     private final boolean redeem;
     private final boolean quests;
+    private final int offsetX;
+    private final int offsetY;
 
-    InventoryButtonHandler(boolean redeem, boolean quests) {
+    InventoryButtonHandler(boolean redeem, boolean quests, int offsetX, int offsetY) {
         this.redeem = redeem;
         this.quests = quests;
+        this.offsetX = offsetX;
+        this.offsetY = offsetY;
     }
 
     @SubscribeEvent
@@ -35,20 +42,16 @@ public final class InventoryButtonHandler {
         if (!(event.gui instanceof GuiInventory)) {
             return;
         }
-        boolean showRedeem = redeem && ClientNetwork.isServerReady();
-        int right = (event.gui.width + 176) / 2;
-        int top = (event.gui.height - 166) / 2;
-        int column = right - 4 - REDEEM_SIZE;
-        // Monta de baixo para cima: o último botão fica a 2px do topo do inventário.
-        int y = top - GAP;
-        if (quests) {
-            y -= QUEST_SIZE;
-            event.buttonList.add(new QuestButton(QUEST_ID, column + (REDEEM_SIZE - QUEST_SIZE) / 2, y));
-            y -= GAP;
+        GuiContainer gui = (GuiContainer) event.gui;
+        // guiLeft já considera o deslocamento quando há efeitos de poção na tela.
+        int x = guiLeft(gui) + offsetX;
+        int y = guiTop(gui) + offsetY;
+        if (redeem && ClientNetwork.isServerReady()) {
+            event.buttonList.add(new RedeemButton(REDEEM_ID, x, y));
+            y += REDEEM_SIZE + GAP;
         }
-        if (showRedeem) {
-            y -= REDEEM_SIZE;
-            event.buttonList.add(new StarButton(REDEEM_ID, column, y));
+        if (quests) {
+            event.buttonList.add(new QuestButton(QUEST_ID, x + (REDEEM_SIZE - QUEST_SIZE) / 2, y));
         }
     }
 
@@ -61,6 +64,22 @@ public final class InventoryButtonHandler {
             ClientProxy.openScreen();
         } else if (event.button.id == QUEST_ID) {
             QuestBook.open();
+        }
+    }
+
+    private static int guiLeft(GuiContainer gui) {
+        try {
+            return ReflectionHelper.<Integer, GuiContainer>getPrivateValue(GuiContainer.class, gui, "guiLeft", "field_147003_i");
+        } catch (Throwable t) {
+            return (gui.width - 176) / 2;
+        }
+    }
+
+    private static int guiTop(GuiContainer gui) {
+        try {
+            return ReflectionHelper.<Integer, GuiContainer>getPrivateValue(GuiContainer.class, gui, "guiTop", "field_147009_r");
+        } catch (Throwable t) {
+            return (gui.height - 166) / 2;
         }
     }
 
@@ -77,9 +96,10 @@ public final class InventoryButtonHandler {
                 && mouseX < b.xPosition + b.width && mouseY < b.yPosition + b.height;
     }
 
-    private static final class StarButton extends GuiButton {
+    /** Ladrilho escuro com moldura dourada e a estrela do resgate (textura HD, filtro suave). */
+    private static final class RedeemButton extends GuiButton {
 
-        StarButton(int id, int x, int y) {
+        RedeemButton(int id, int x, int y) {
             super(id, x, y, REDEEM_SIZE, REDEEM_SIZE, "");
         }
 
@@ -88,9 +108,9 @@ public final class InventoryButtonHandler {
             if (!visible) {
                 return;
             }
-            super.drawButton(mc, mouseX, mouseY);
-            // Primeiro quadro do spinner é a estrela dourada.
-            UiDraw.texture(UiAssets.SPINNER, xPosition + 2, yPosition + 2, 16, 16, 0f, 0f, 1f / 16f, 1f, 1f);
+            field_146123_n = over(this, mouseX, mouseY);
+            UiDraw.texture(field_146123_n ? UiAssets.INV_REDEEM_HOVER : UiAssets.INV_REDEEM,
+                    xPosition, yPosition, REDEEM_SIZE, REDEEM_SIZE, 1f);
             if (field_146123_n) {
                 drawLabel(mc, this, "Resgatar código");
             }

@@ -44,6 +44,11 @@ public final class ClientNetwork {
         return serverReady;
     }
 
+    /** Só para a prévia do inventário (sem servidor com plugin). */
+    static void pretendServerReadyForPreview() {
+        serverReady = true;
+    }
+
     public static void sendRedeem(String code) {
         send(RedeemProtocol.redeem(code));
     }
