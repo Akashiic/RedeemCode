@@ -26,6 +26,8 @@ public final class ClientNetwork {
     private static FMLEventChannel channel;
     private static volatile boolean serverReady;
     private static volatile boolean helloPending;
+    /** Mundo em que o último HELLO foi mandado. */
+    private static volatile Object helloWorld;
 
     private ClientNetwork() {
     }
@@ -40,6 +42,11 @@ public final class ClientNetwork {
     /** O servidor tem o plugin e respondeu ao HELLO. */
     public static boolean isServerReady() {
         return serverReady;
+    }
+
+    /** Só para a prévia do inventário (sem servidor com plugin). */
+    static void pretendServerReadyForPreview() {
+        serverReady = true;
     }
 
     public static void sendRedeem(String code) {
@@ -62,19 +69,34 @@ public final class ClientNetwork {
     public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         serverReady = false;
         helloPending = false;
+        helloWorld = null;
     }
 
     /** O HELLO espera o jogador existir: o Crucible só repassa a mensagem ao plugin depois do login. */
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !helloPending) {
+        if (event.phase != TickEvent.Phase.END) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
+        // Atrás de um BungeeCord a troca de servidor não reconecta o cliente, só troca o mundo: o servidor novo
+        // nunca receberia o HELLO e trataria o jogador como sem mod. Um mundo novo manda o HELLO de novo
+        // (o plugin ignora repetidos).
+        if (mc.theWorld != null && mc.theWorld != helloWorld && helloSentThisConnection()) {
+            helloPending = true;
+        }
+        if (!helloPending) {
+            return;
+        }
         if (mc.thePlayer != null && mc.theWorld != null && mc.getNetHandler() != null) {
             helloPending = false;
+            helloWorld = mc.theWorld;
             send(RedeemProtocol.hello());
         }
+    }
+
+    private static boolean helloSentThisConnection() {
+        return helloWorld != null;
     }
 
     @SubscribeEvent

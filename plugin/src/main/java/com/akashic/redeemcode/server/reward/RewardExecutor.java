@@ -3,6 +3,7 @@ package com.akashic.redeemcode.server.reward;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -30,6 +31,9 @@ public final class RewardExecutor {
 
     /** Prefixo das recompensas de item criadas pela GUI (NBT binário em Base64). */
     public static final String ITEMSTACK = "itemstack";
+
+    /** Nome de jogador que pode entrar num comando de console sem virar argumento extra nem seletor (@a). */
+    private static final Pattern SAFE_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
     private final AkashicRedeemPlugin plugin;
 
@@ -62,6 +66,10 @@ public final class RewardExecutor {
         }
         String type = reward.substring(0, sep).toLowerCase(Locale.ROOT);
         String value = reward.substring(sep + 1).replace("{player}", player.getName()).replace("%player%", player.getName());
+        if (("command".equals(type) || "console_command".equals(type)) && !isSafeName(player.getName())) {
+            refuseUnsafe(player, reward);
+            return false;
+        }
         if ("command".equals(type) || "console_command".equals(type)) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), stripSlash(value));
         } else if ("player_command".equals(type)) {
@@ -100,6 +108,10 @@ public final class RewardExecutor {
             throw new IllegalArgumentException("Item não existe: " + name);
         }
         if (nbt != null && !nbt.isEmpty()) {
+            if (!isSafeName(player.getName())) {
+                refuseUnsafe(player, "item:" + value + " " + nbt);
+                return false;
+            }
             // Com NBT vai pelo /give vanilla: o ItemMeta do Bukkit descarta tags de mods.
             int left = amount;
             while (left > 0) {
@@ -126,6 +138,20 @@ public final class RewardExecutor {
             }
         }
         return overflow;
+    }
+
+    /**
+     * Em servidor offline (pirata) o nome vem do cliente sem validação: "x @a" ou "@a" num comando de console
+     * acertaria outros jogadores. Esses nomes nunca vão para o console.
+     */
+    public static boolean isSafeName(String name) {
+        return name != null && SAFE_NAME.matcher(name).matches();
+    }
+
+    private void refuseUnsafe(Player player, String reward) {
+        plugin.getLogger().warning("Recompensa por comando NÃO executada: o nome '" + player.getName() + "' (" + player.getUniqueId()
+                + ") tem caracteres que poderiam alterar o comando. Recompensa: " + reward);
+        player.sendMessage(RedeemConfig.color("&cParte da recompensa não pôde ser entregue por causa do seu nome. Avise a equipe."));
     }
 
     /** Item salvo pela GUI, com NBT completo. */

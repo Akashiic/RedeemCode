@@ -35,6 +35,7 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
     private final WorldGroups worldGroups = new WorldGroups();
     private RedeemService service;
     private ClientBridge bridge;
+    private RewardEditor editor;
 
     public static AkashicRedeemPlugin get() {
         return instance;
@@ -60,7 +61,7 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
 
         RedeemCommand redeem = new RedeemCommand(this);
         getCommand("resgatar").setExecutor(redeem);
-        RewardEditor editor = new RewardEditor(this);
+        editor = new RewardEditor(this);
         getServer().getPluginManager().registerEvents(editor, this);
         AdminCommand admin = new AdminCommand(this, editor);
         getCommand("aredeem").setExecutor(admin);
@@ -71,6 +72,10 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
     public void onDisable() {
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
+        if (editor != null) {
+            editor.closeAll();
+            editor = null;
+        }
         if (service != null) {
             service.stop();
             service = null;

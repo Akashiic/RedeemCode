@@ -107,4 +107,31 @@ public class SqlRedeemRepositoryTest {
         repo.setWorlds("ILHA", java.util.Collections.<String>emptyList());
         assertEquals(RedeemStatus.SUCCESS, repo.redeem("ILHA", "u2", "Bia", "1.1.1.2", now, spawn).status);
     }
+
+    @Test
+    public void reopeningMigratesAgainWithoutErrors() throws Exception {
+        repo.create("REABRIR", -1, 0, now);
+        repo.close();
+        RedeemConfig cfg = new RedeemConfig();
+        cfg.sqliteFile = "test.db";
+        repo = new SqlRedeemRepository(cfg, dir);
+        repo.open();
+        assertTrue(repo.find("REABRIR") != null);
+    }
+
+    @Test
+    public void bigRewardListsSurvive() throws Exception {
+        repo.create("GRANDE", -1, 0, now);
+        StringBuilder big = new StringBuilder("itemstack:");
+        for (int i = 0; i < 2000; i++) {
+            big.append("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo");
+        }
+        java.util.List<String> list = new java.util.ArrayList<String>();
+        for (int i = 0; i < 54; i++) {
+            list.add(big.toString());
+        }
+        repo.setRewards("GRANDE", list);
+        assertEquals(54, repo.find("GRANDE").rewards.size());
+        assertEquals(big.length(), repo.find("GRANDE").rewards.get(53).length());
+    }
 }

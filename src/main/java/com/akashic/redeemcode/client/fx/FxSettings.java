@@ -14,6 +14,8 @@ public final class FxSettings {
     public static float volume = 1f;
     /** Crepitar de fogo bem baixinho enquanto a tela está aberta. */
     public static boolean ambience = true;
+    /** Tamanho da tela de resgate em fração da janela (altura ou largura, o que limitar primeiro). */
+    public static float screenSize = 0.58f;
 
     private FxSettings() {
     }
@@ -31,6 +33,9 @@ public final class FxSettings {
                 "Desliga tremidas, flashes e distorção da tela.");
         volume = cfg.getFloat("volume", "sons", 1f, 0f, 1f, "Volume dos sons da tela de resgate.");
         ambience = cfg.getBoolean("ambiente", "sons", true, "Som ambiente da lanterna enquanto a tela está aberta.");
+        screenSize = cfg.getFloat("tamanho", "tela", 0.58f, 0.35f, 0.92f,
+                "Tamanho da tela de resgate em relação à janela do jogo (0.58 = popup; 0.92 = quase tela cheia). "
+                        + "Em janelas pequenas ela cresce sozinha para continuar legível.");
     }
 
     public static boolean enabled() {

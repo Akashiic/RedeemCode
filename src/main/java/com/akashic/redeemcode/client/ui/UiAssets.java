@@ -31,6 +31,9 @@ public final class UiAssets {
     public static final ResourceLocation ICON_ERROR = gui("icon_error");
     public static final ResourceLocation ICON_SUCCESS = gui("icon_success");
     public static final ResourceLocation SPINNER = gui("spinner");
+    public static final ResourceLocation QUEST_BUTTON = gui("btn_quest");
+    public static final ResourceLocation INV_REDEEM = gui("btn_inv_redeem");
+    public static final ResourceLocation INV_REDEEM_HOVER = gui("btn_inv_redeem_hover");
 
     public static final ResourceLocation FONT_SANS = font("NotoSans-Regular");
     public static final ResourceLocation FONT_SERIF_BOLD = font("NotoSerifDisplay-Bold");

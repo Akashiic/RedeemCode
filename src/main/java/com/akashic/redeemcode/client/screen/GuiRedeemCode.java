@@ -45,6 +45,7 @@ public final class GuiRedeemCode extends GuiScreen {
     /** Margem acima do painel para o chapéu da personagem. */
     private static final float TOP_MARGIN = 74f;
     private static final float FIT = 0.92f;
+    private static final float MIN_PANEL_PX = 760f;
     private static final float CENTER_X = 635f;
     private static final float CENTER_Y = 325f;
 
@@ -1195,7 +1196,14 @@ public final class GuiRedeemCode extends GuiScreen {
 
     private void layout() {
         float totalH = CANVAS_H + TOP_MARGIN;
-        scale = Math.min(width * FIT / CANVAS_W, height * FIT / totalH);
+        // Popup: ocupa uma fração da janela, mas nunca fica com menos de MIN_PANEL_PX pixels reais de
+        // largura (em janelas pequenas ele cresce até o limite FIT para o texto continuar legível).
+        float fit = FxSettings.screenSize;
+        if (mc != null && mc.displayWidth > 0) {
+            fit = Math.max(fit, MIN_PANEL_PX / (float) mc.displayWidth);
+        }
+        fit = Math.min(FIT, fit);
+        scale = Math.min(width * fit / CANVAS_W, height * fit / totalH);
         originX = (width - CANVAS_W * scale) / 2f;
         originY = (height - totalH * scale) / 2f + TOP_MARGIN * scale;
         if (mc != null && width > 0) {

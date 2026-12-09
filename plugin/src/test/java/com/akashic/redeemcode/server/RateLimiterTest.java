@@ -47,4 +47,40 @@ public class RateLimiterTest {
         assertTrue(!CodeFormat.isValid("COM ESPACO"));
         assertTrue(!CodeFormat.isValid("'; DROP TABLE"));
     }
+
+    @Test
+    public void reconnectingDoesNotResetFailures() {
+        RedeemConfig cfg = new RedeemConfig();
+        cfg.maxFailures = 3;
+        cfg.failureWindowSeconds = 60;
+        cfg.cooldownSeconds = 120;
+        cfg.requestIntervalMillis = 0;
+        RateLimiter rl = new RateLimiter();
+        UUID id = UUID.randomUUID();
+        long t = 50_000;
+        for (int round = 0; round < 3; round++) {
+            assertEquals(0, rl.check(id, cfg, t));
+            rl.recordAttempt(id, t);
+            rl.recordFailure(id, cfg, t);
+            rl.forget(id, cfg, t); // sai e entra entre cada chute
+            t += 1000;
+        }
+        assertTrue("sair e entrar não pode zerar o limite", rl.check(id, cfg, t) > 0);
+    }
+
+    @Test
+    public void staleStatesArePruned() {
+        RedeemConfig cfg = new RedeemConfig();
+        cfg.maxFailures = 5;
+        cfg.failureWindowSeconds = 60;
+        cfg.requestIntervalMillis = 0;
+        RateLimiter rl = new RateLimiter();
+        UUID id = UUID.randomUUID();
+        rl.recordAttempt(id, 1000);
+        rl.recordFailure(id, cfg, 1000);
+        rl.forget(id, cfg, 2000);
+        assertEquals(1, rl.size());
+        rl.prune(cfg, 1000 + 61_000);
+        assertEquals(0, rl.size());
+    }
 }
