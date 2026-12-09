@@ -104,6 +104,7 @@ Cliente: `config/akashicredeemcode-client.cfg`
 - `efeitos.reduzirMovimento`: corta tremidas, onda de choque e flashes.
 - `sons.volume`: 0.0 a 1.0, multiplica todos os sons da tela.
 - `sons.ambiente`: liga/desliga o loop ambiente enquanto a tela está aberta.
+- `tela.tamanho` (padrão 0.58): tamanho do popup em relação à janela; 0.92 deixa quase em tela cheia. Em janelas pequenas ele cresce sozinho (mínimo de ~760 px de largura) para continuar legível.
 
 ## Efeitos e sons
 
