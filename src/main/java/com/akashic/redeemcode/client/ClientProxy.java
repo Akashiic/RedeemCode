@@ -29,6 +29,7 @@ public final class ClientProxy extends CommonProxy {
     private final Queue<Runnable> clientThread = new ConcurrentLinkedQueue<Runnable>();
     private KeyBinding openKey;
     private boolean inventoryButton = true;
+    private boolean questButton = true;
 
     @Override
     public void preInit(FMLPreInitializationEvent event) {
@@ -36,6 +37,8 @@ public final class ClientProxy extends CommonProxy {
         Configuration cfg = new Configuration(file);
         cfg.load();
         inventoryButton = cfg.getBoolean("inventoryButton", "client", true, "Mostra o botão de resgate no inventário.");
+        questButton = cfg.getBoolean("questButton", "client", true,
+                "Mostra o botão de missões (BetterQuesting) embaixo do botão de resgate.");
         FxSettings.load(cfg);
         if (cfg.hasChanged()) {
             cfg.save();
@@ -48,8 +51,9 @@ public final class ClientProxy extends CommonProxy {
         openKey = new KeyBinding("key.akashicredeemcode.open", Keyboard.KEY_K, "key.categories.akashicredeemcode");
         ClientRegistry.registerKeyBinding(openKey);
         FMLCommonHandler.instance().bus().register(this);
-        if (inventoryButton) {
-            MinecraftForge.EVENT_BUS.register(new InventoryButtonHandler());
+        boolean quests = questButton && QuestBook.available();
+        if (inventoryButton || quests) {
+            MinecraftForge.EVENT_BUS.register(new InventoryButtonHandler(inventoryButton, quests));
         }
         final String preview = System.getProperty("akashicredeemcode.preview");
         if (preview != null) {
