@@ -8,6 +8,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import com.akashic.redeemcode.common.RedeemProtocol;
 import com.akashic.redeemcode.server.command.AdminCommand;
 import com.akashic.redeemcode.server.command.RedeemCommand;
+import com.akashic.redeemcode.server.command.RewardEditor;
 import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
 import com.akashic.redeemcode.server.world.ConfigWorldGroups;
 import com.akashic.redeemcode.server.world.WorldGroups;
@@ -52,7 +53,9 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
 
         RedeemCommand redeem = new RedeemCommand(this);
         getCommand("resgatar").setExecutor(redeem);
-        AdminCommand admin = new AdminCommand(this);
+        RewardEditor editor = new RewardEditor(this);
+        getServer().getPluginManager().registerEvents(editor, this);
+        AdminCommand admin = new AdminCommand(this, editor);
         getCommand("aredeem").setExecutor(admin);
         getCommand("aredeem").setTabCompleter(admin);
     }

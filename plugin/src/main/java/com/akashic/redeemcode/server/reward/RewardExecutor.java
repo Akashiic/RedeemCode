@@ -15,7 +15,8 @@ import com.akashic.redeemcode.server.RedeemConfig;
 /**
  * Entrega recompensas. Formatos aceitos (um por linha):
  * <pre>
- * command:eco give {player} 5000        comando pelo console ({player} = nome do jogador)
+ * command:eco give %player% 5000        comando pelo console (%player% ou {player} = nome do jogador)
+ * itemstack:&lt;base64&gt;                  item salvo pela GUI, com NBT completo
  * player_command:spawn                   comando executado como o jogador
  * item:minecraft:diamond:0:5             item  modid:nome[:meta[:quantidade]] [NBT opcional após espaço]
  * message:&aObrigado por jogar!          mensagem para o jogador
@@ -26,6 +27,9 @@ import com.akashic.redeemcode.server.RedeemConfig;
  * Itens com NBT são entregues pelo {@code minecraft:give} para não perder tags de mods.
  */
 public final class RewardExecutor {
+
+    /** Prefixo das recompensas de item criadas pela GUI (NBT binário em Base64). */
+    public static final String ITEMSTACK = "itemstack";
 
     private final AkashicRedeemPlugin plugin;
 
@@ -57,7 +61,7 @@ public final class RewardExecutor {
             return false;
         }
         String type = reward.substring(0, sep).toLowerCase(Locale.ROOT);
-        String value = reward.substring(sep + 1).replace("{player}", player.getName());
+        String value = reward.substring(sep + 1).replace("{player}", player.getName()).replace("%player%", player.getName());
         if ("command".equals(type) || "console_command".equals(type)) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), stripSlash(value));
         } else if ("player_command".equals(type)) {
@@ -68,6 +72,8 @@ public final class RewardExecutor {
             Bukkit.broadcastMessage(RedeemConfig.color(value));
         } else if ("item".equals(type)) {
             return giveItem(player, value);
+        } else if (ITEMSTACK.equals(type)) {
+            return giveStack(player, reward.substring(sep + 1));
         } else {
             plugin.getLogger().warning("Tipo de recompensa desconhecido: '" + type + "'");
         }
@@ -120,6 +126,74 @@ public final class RewardExecutor {
             }
         }
         return overflow;
+    }
+
+    /** Item salvo pela GUI, com NBT completo. */
+    private boolean giveStack(Player player, String base64) {
+        ItemStack stack = NmsItems.decode(base64);
+        if (stack == null) {
+            throw new IllegalArgumentException("Item salvo não pôde ser lido (mod removido?)"
+                    + (NmsItems.failure() != null ? ": " + NmsItems.failure() : ""));
+        }
+        boolean overflow = false;
+        Map<Integer, ItemStack> left = player.getInventory().addItem(stack);
+        for (ItemStack drop : left.values()) {
+            player.getWorld().dropItemNaturally(player.getLocation(), drop);
+            overflow = true;
+        }
+        return overflow;
+    }
+
+    /** Texto curto de uma recompensa para listas: "Item: Espada x1", "Comando: /eco give ...". */
+    @SuppressWarnings("deprecation")
+    public static String describe(String reward) {
+        int sep = reward.indexOf(':');
+        if (sep <= 0) {
+            return reward;
+        }
+        String type = reward.substring(0, sep).toLowerCase(Locale.ROOT);
+        String value = reward.substring(sep + 1);
+        if (ITEMSTACK.equals(type)) {
+            ItemStack stack = NmsItems.decode(value);
+            if (stack == null) {
+                return "&cItem ilegível";
+            }
+            String name = stack.hasItemMeta() && stack.getItemMeta().hasDisplayName()
+                    ? stack.getItemMeta().getDisplayName() + "&r"
+                    : pretty(stack.getType().name()) + (stack.getDurability() != 0 ? ":" + stack.getDurability() : "");
+            return "&bItem &f" + name + " &7x" + stack.getAmount();
+        }
+        if ("command".equals(type) || "console_command".equals(type)) {
+            return "&dComando &f/" + stripSlash(value);
+        }
+        if ("player_command".equals(type)) {
+            return "&dComando do jogador &f/" + stripSlash(value);
+        }
+        if ("message".equals(type)) {
+            return "&aMensagem &f" + value;
+        }
+        if ("broadcast".equals(type)) {
+            return "&aAnúncio &f" + value;
+        }
+        if ("item".equals(type)) {
+            return "&bItem &f" + value;
+        }
+        return reward;
+    }
+
+    private static String pretty(String enumName) {
+        String[] parts = enumName.toLowerCase(Locale.ROOT).split("_");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
+        }
+        return sb.toString();
     }
 
     private static String stripSlash(String cmd) {
