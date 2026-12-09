@@ -1,0 +1,211 @@
+{
+  "ui.ambience_loop": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/ambience_loop",
+        "stream": true
+      }
+    ]
+  },
+  "ui.charge_loop": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/charge_loop"
+      }
+    ]
+  },
+  "ui.close": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/close"
+      }
+    ]
+  },
+  "ui.error_hit1": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/error_hit1"
+      }
+    ]
+  },
+  "ui.error_hit2": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/error_hit2"
+      }
+    ]
+  },
+  "ui.hover1": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/hover1"
+      }
+    ]
+  },
+  "ui.hover2": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/hover2"
+      }
+    ]
+  },
+  "ui.hover3": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/hover3"
+      }
+    ]
+  },
+  "ui.lantern_ignite": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/lantern_ignite"
+      }
+    ]
+  },
+  "ui.locked": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/locked"
+      }
+    ]
+  },
+  "ui.open": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/open"
+      }
+    ]
+  },
+  "ui.press1": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/press1"
+      }
+    ]
+  },
+  "ui.press2": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/press2"
+      }
+    ]
+  },
+  "ui.redeem_submit": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/redeem_submit"
+      }
+    ]
+  },
+  "ui.star_chime": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/star_chime"
+      }
+    ]
+  },
+  "ui.success_hit1": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/success_hit1"
+      }
+    ]
+  },
+  "ui.success_hit2": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/success_hit2"
+      }
+    ]
+  },
+  "ui.success_shimmer": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/success_shimmer"
+      }
+    ]
+  },
+  "ui.type_delete1": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_delete1"
+      }
+    ]
+  },
+  "ui.type_delete2": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_delete2"
+      }
+    ]
+  },
+  "ui.type_key1": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_key1"
+      }
+    ]
+  },
+  "ui.type_key2": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_key2"
+      }
+    ]
+  },
+  "ui.type_key3": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_key3"
+      }
+    ]
+  },
+  "ui.type_key4": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_key4"
+      }
+    ]
+  },
+  "ui.type_key5": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_key5"
+      }
+    ]
+  },
+  "ui.type_limit": {
+    "category": "master",
+    "sounds": [
+      {
+        "name": "akashicredeemcode:ui/type_limit"
+      }
+    ]
+  }
+}

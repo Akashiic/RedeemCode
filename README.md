@@ -76,7 +76,19 @@ Itens que não cabem no inventário caem no chão (o jogador é avisado). Se o j
 - `ratelimit`: `maxFailures`, `failureWindowSeconds`, `cooldownSeconds`, `requestIntervalMillis`.
 - `messages`: todas as mensagens, com `&` para cores.
 
-Cliente: `config/akashicredeemcode-client.cfg` (`inventoryButton`).
+Cliente: `config/akashicredeemcode-client.cfg`
+
+- `client.inventoryButton`: mostra o botão no inventário.
+- `efeitos.qualidade`: `ALTO` (shaders, partículas completas), `MEDIO`, `BAIXO` ou `DESLIGADO`.
+- `efeitos.reduzirMovimento`: corta tremidas, onda de choque e flashes.
+- `sons.volume`: 0.0 a 1.0, multiplica todos os sons da tela.
+- `sons.ambiente`: liga/desliga o loop ambiente enquanto a tela está aberta.
+
+## Efeitos e sons
+
+- Camadas: UI base com entrada em cascata, onda de choque (shader GLSL com fallback), luzes aditivas (lanterna, estrela do brasão, moldura, brilho do título) e partículas em pool (brasas, poeira, carga em espiral, explosão de sucesso, chuva dourada, estilhaços de erro).
+- 26 SFX em `assets/akashicredeemcode/sounds/ui/` (gerados com ElevenLabs, normalizados), com variações sem repetição, loop de carga com pitch subindo e ambiente em stream.
+- O resultado do servidor espera pelo menos 350 ms de antecipação antes de tocar o sucesso ou o erro.
 
 ## Desenvolvimento
 
@@ -88,7 +100,7 @@ gradle test                      # testes do banco e do limite de tentativas
 gradle runClient -Ppreview=idle -PpreviewSize=1600x900   # abre a tela sem servidor
 ```
 
-`-Ppreview` aceita `idle`, `typing`, `loading`, `success` e `error`.
+`-Ppreview` aceita `idle`, `typing`, `loading`, `success`, `error` e `demo` (roteiro completo animado: digitação, sucesso, erro e fechamento).
 
 ### Estrutura
 

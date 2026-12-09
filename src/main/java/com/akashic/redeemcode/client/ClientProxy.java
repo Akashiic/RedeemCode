@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+import com.akashic.redeemcode.client.fx.FxSettings;
 import com.akashic.redeemcode.client.screen.GuiRedeemCode;
 import com.akashic.redeemcode.common.CommonProxy;
 import com.akashic.redeemcode.common.RedeemStatus;
@@ -36,6 +37,7 @@ public final class ClientProxy extends CommonProxy {
         Configuration cfg = new Configuration(file);
         cfg.load();
         inventoryButton = cfg.getBoolean("inventoryButton", "client", true, "Mostra o botão de resgate no inventário.");
+        FxSettings.load(cfg);
         if (cfg.hasChanged()) {
             cfg.save();
         }
