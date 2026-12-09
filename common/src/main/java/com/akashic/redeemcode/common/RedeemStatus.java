@@ -10,7 +10,9 @@ public enum RedeemStatus {
     ALREADY_USED,
     RATE_LIMITED,
     BUSY,
-    ERROR;
+    ERROR,
+    /** O código só vale em outros mundos. Sempre no fim: a ordem é o id no protocolo. */
+    WRONG_WORLD;
 
     public boolean isSuccess() {
         return this == SUCCESS;

@@ -9,6 +9,8 @@ import com.akashic.redeemcode.common.RedeemProtocol;
 import com.akashic.redeemcode.server.command.AdminCommand;
 import com.akashic.redeemcode.server.command.RedeemCommand;
 import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
+import com.akashic.redeemcode.server.world.ConfigWorldGroups;
+import com.akashic.redeemcode.server.world.WorldGroups;
 
 /**
  * Plugin Bukkit do AkashicRedeemCode (Crucible 1.7.10).
@@ -21,6 +23,8 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
     private static AkashicRedeemPlugin instance;
 
     private final RedeemConfig settings = new RedeemConfig();
+    private final ConfigWorldGroups configGroups = new ConfigWorldGroups();
+    private final WorldGroups worldGroups = new WorldGroups();
     private RedeemService service;
     private ClientBridge bridge;
 
@@ -33,6 +37,8 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
         instance = this;
         saveDefaultConfig();
         reloadSettings();
+        worldGroups.add(configGroups);
+        hookWorldGroupPlugins();
 
         bridge = new ClientBridge(this);
         SqlRedeemRepository repository = new SqlRedeemRepository(settings, getDataFolder());
@@ -66,6 +72,16 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
     public void reloadSettings() {
         reloadConfig();
         settings.read(getConfig());
+        configGroups.read(getConfig());
+    }
+
+    /** Integrações opcionais com plugins de grupos de mundo. */
+    private void hookWorldGroupPlugins() {
+        // MirrorProgress: ver world/MirrorProgressHook (aguardando a API do plugin).
+    }
+
+    public WorldGroups worldGroups() {
+        return worldGroups;
     }
 
     public RedeemConfig settings() {

@@ -49,7 +49,21 @@ Permissões: `akashicredeemcode.use` (todos) e `akashicredeemcode.admin` (OP por
 | `/aredeem resetar <código> <jogador>` | Deixa o jogador resgatar de novo |
 | `/aredeem apagar <código>` | Apaga o código |
 | `/aredeem abrir <jogador>` | Abre a tela para um jogador |
+| `/aredeem mundos <código> <grupo:nome\|mundo:nome ...\|limpar>` | Whitelist de mundos do código |
+| `/aredeem grupos` | Lista os grupos de mundo e mostra em qual você está |
 | `/aredeem recarregar` | Recarrega a configuração |
+
+### Whitelist de mundos
+
+Um código pode valer só em certos mundos ou grupos de mundo:
+
+```
+/aredeem mundos NATAL grupo:skyblock            só nos mundos do grupo skyblock
+/aredeem mundos NATAL grupo:skyblock mundo:spawn  skyblock ou o mundo spawn
+/aredeem mundos NATAL limpar                    volta a valer em qualquer mundo
+```
+
+Os grupos vêm de `gruposDeMundo` no `config.yml`. Fora dos mundos permitidos o jogador recebe a mensagem `mundoErrado`, nenhum uso é gasto e a tentativa não conta para o bloqueio.
 
 ### Formatos de recompensa
 

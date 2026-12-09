@@ -16,8 +16,10 @@ public final class RedeemCodeData {
     /** 0 = nunca expira. */
     public final long expiresAt;
     public final List<String> rewards;
+    /** Whitelist de mundos: {@code mundo:nome}, {@code grupo:nome} ou só o nome. Vazia = qualquer mundo. */
+    public final List<String> worlds;
 
-    public RedeemCodeData(String code, boolean enabled, int maxUses, int uses, long createdAt, long expiresAt, List<String> rewards) {
+    public RedeemCodeData(String code, boolean enabled, int maxUses, int uses, long createdAt, long expiresAt, List<String> rewards, List<String> worlds) {
         this.code = code;
         this.enabled = enabled;
         this.maxUses = maxUses;
@@ -25,6 +27,7 @@ public final class RedeemCodeData {
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
         this.rewards = Collections.unmodifiableList(new ArrayList<String>(rewards));
+        this.worlds = Collections.unmodifiableList(new ArrayList<String>(worlds));
     }
 
     public boolean isExpired(long now) {

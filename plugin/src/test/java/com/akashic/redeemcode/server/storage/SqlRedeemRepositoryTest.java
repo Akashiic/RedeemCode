@@ -92,4 +92,19 @@ public class SqlRedeemRepositoryTest {
         assertTrue(repo.create("DUP", -1, 0, now));
         assertFalse(repo.create("DUP", 5, 0, now));
     }
+
+    @Test
+    public void worldWhitelistBlocksOtherWorldsWithoutSpendingUse() throws Exception {
+        repo.create("ILHA", 5, 0L, now);
+        repo.setWorlds("ILHA", Arrays.asList("grupo:skyblock"));
+        WorldContext spawn = new WorldContext("spawn", new java.util.HashSet<String>());
+        WorldContext ilhas = new WorldContext("hoshieky_ilhas", new java.util.HashSet<String>(Arrays.asList("skyblock")));
+        RedeemOutcome blocked = repo.redeem("ILHA", "u1", "Ana", "1.1.1.1", now, spawn);
+        assertEquals(RedeemStatus.WRONG_WORLD, blocked.status);
+        assertEquals(Arrays.asList("grupo:skyblock"), blocked.worlds);
+        assertEquals(0, repo.find("ILHA").uses);
+        assertEquals(RedeemStatus.SUCCESS, repo.redeem("ILHA", "u1", "Ana", "1.1.1.1", now, ilhas).status);
+        repo.setWorlds("ILHA", java.util.Collections.<String>emptyList());
+        assertEquals(RedeemStatus.SUCCESS, repo.redeem("ILHA", "u2", "Bia", "1.1.1.2", now, spawn).status);
+    }
 }

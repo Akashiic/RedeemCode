@@ -129,7 +129,8 @@ public final class SqlRedeemRepository {
                     + "uses INT NOT NULL DEFAULT 0,"
                     + "created_at BIGINT NOT NULL,"
                     + "expires_at BIGINT NOT NULL DEFAULT 0,"
-                    + "rewards TEXT NOT NULL)" + engine);
+                    + "rewards TEXT NOT NULL,"
+                    + "worlds TEXT)" + engine);
             st.executeUpdate("CREATE TABLE IF NOT EXISTS " + redemptions + " ("
                     + "id " + autoId + ","
                     + "code VARCHAR(32) NOT NULL,"
@@ -147,6 +148,19 @@ public final class SqlRedeemRepository {
         } finally {
             st.close();
         }
+        migrate();
+    }
+
+    /** Bancos da 1.1/1.2 não têm a coluna de mundos. */
+    private void migrate() throws SQLException {
+        Statement st = connection().createStatement();
+        try {
+            st.executeQuery("SELECT worlds FROM " + codes + " WHERE 1 = 0").close();
+        } catch (SQLException missing) {
+            st.executeUpdate("ALTER TABLE " + codes + " ADD COLUMN worlds TEXT");
+        } finally {
+            st.close();
+        }
     }
 
     // ------------------------------------------------------------------ resgate
@@ -156,6 +170,11 @@ public final class SqlRedeemRepository {
      * com {@code UPDATE ... WHERE uses < max_uses}, que nunca passa do limite.
      */
     public RedeemOutcome redeem(String code, String uuid, String name, String ip, long now) throws SQLException {
+        return redeem(code, uuid, name, ip, now, null);
+    }
+
+    /** @param where mundo do jogador e seus grupos; {@code null} ignora a whitelist (testes). */
+    public RedeemOutcome redeem(String code, String uuid, String name, String ip, long now, WorldContext where) throws SQLException {
         Connection c = connection();
         c.setAutoCommit(false);
         try {
@@ -171,6 +190,10 @@ public final class SqlRedeemRepository {
             if (data.isExpired(now)) {
                 c.rollback();
                 return RedeemOutcome.of(RedeemStatus.EXPIRED);
+            }
+            if (where != null && !where.allows(data.worlds)) {
+                c.rollback();
+                return new RedeemOutcome(RedeemStatus.WRONG_WORLD, null, data.worlds);
             }
             if (hasRedeemed(code, uuid)) {
                 c.rollback();
@@ -241,7 +264,7 @@ public final class SqlRedeemRepository {
     // ------------------------------------------------------------------ administração
 
     public RedeemCodeData find(String code) throws SQLException {
-        PreparedStatement ps = connection().prepareStatement("SELECT code, enabled, max_uses, uses, created_at, expires_at, rewards FROM "
+        PreparedStatement ps = connection().prepareStatement("SELECT code, enabled, max_uses, uses, created_at, expires_at, rewards, worlds FROM "
                 + codes + " WHERE code = ?");
         try {
             ps.setString(1, code);
@@ -260,7 +283,7 @@ public final class SqlRedeemRepository {
         List<RedeemCodeData> out = new ArrayList<RedeemCodeData>();
         Statement st = connection().createStatement();
         try {
-            ResultSet rs = st.executeQuery("SELECT code, enabled, max_uses, uses, created_at, expires_at, rewards FROM " + codes + " ORDER BY code");
+            ResultSet rs = st.executeQuery("SELECT code, enabled, max_uses, uses, created_at, expires_at, rewards, worlds FROM " + codes + " ORDER BY code");
             try {
                 while (rs.next()) {
                     out.add(read(rs));
@@ -326,6 +349,28 @@ public final class SqlRedeemRepository {
         PreparedStatement ps = connection().prepareStatement("UPDATE " + codes + " SET " + column + " = ? WHERE code = ?");
         try {
             ps.setInt(1, value);
+            ps.setString(2, code);
+            return ps.executeUpdate() > 0;
+        } finally {
+            ps.close();
+        }
+    }
+
+    /** Lista vazia libera o código em qualquer mundo. */
+    public boolean setWorlds(String code, List<String> worlds) throws SQLException {
+        StringBuilder sb = new StringBuilder();
+        for (String w : worlds) {
+            String t = w.trim();
+            if (!t.isEmpty()) {
+                if (sb.length() > 0) {
+                    sb.append(' ');
+                }
+                sb.append(t);
+            }
+        }
+        PreparedStatement ps = connection().prepareStatement("UPDATE " + codes + " SET worlds = ? WHERE code = ?");
+        try {
+            ps.setString(1, sb.toString());
             ps.setString(2, code);
             return ps.executeUpdate() > 0;
         } finally {
@@ -471,6 +516,10 @@ public final class SqlRedeemRepository {
         List<String> rewards = raw == null || raw.isEmpty()
                 ? Collections.<String>emptyList()
                 : Arrays.asList(raw.split(REWARD_SEPARATOR));
-        return new RedeemCodeData(rs.getString(1), rs.getInt(2) != 0, rs.getInt(3), rs.getInt(4), rs.getLong(5), rs.getLong(6), rewards);
+        String w = rs.getString(8);
+        List<String> worlds = w == null || w.trim().isEmpty()
+                ? Collections.<String>emptyList()
+                : Arrays.asList(w.trim().split("\\s+"));
+        return new RedeemCodeData(rs.getString(1), rs.getInt(2) != 0, rs.getInt(3), rs.getInt(4), rs.getLong(5), rs.getLong(6), rewards, worlds);
     }
 }

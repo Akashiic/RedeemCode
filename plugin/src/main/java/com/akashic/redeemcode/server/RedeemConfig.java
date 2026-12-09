@@ -43,6 +43,7 @@ public final class RedeemConfig {
         statusMessages.put(RedeemStatus.RATE_LIMITED, "&cMuitas tentativas. Aguarde {seconds}s.");
         statusMessages.put(RedeemStatus.BUSY, "&eAguarde, seu resgate anterior ainda está sendo processado.");
         statusMessages.put(RedeemStatus.ERROR, "&cErro interno ao resgatar. Avise a equipe.");
+        statusMessages.put(RedeemStatus.WRONG_WORLD, "&cEsse código só pode ser resgatado em: &f{worlds}&c.");
     }
 
     /** Lê o config.yml. Chaves ausentes mantêm o padrão. */
@@ -81,6 +82,7 @@ public final class RedeemConfig {
         status(msg, "muitasTentativas", RedeemStatus.RATE_LIMITED);
         status(msg, "ocupado", RedeemStatus.BUSY);
         status(msg, "erro", RedeemStatus.ERROR);
+        status(msg, "mundoErrado", RedeemStatus.WRONG_WORLD);
     }
 
     private void status(ConfigurationSection msg, String key, RedeemStatus status) {

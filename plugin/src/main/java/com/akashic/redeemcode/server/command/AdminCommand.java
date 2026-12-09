@@ -2,14 +2,17 @@ package com.akashic.redeemcode.server.command;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -24,12 +27,13 @@ import com.akashic.redeemcode.server.RedeemService;
 import com.akashic.redeemcode.server.storage.RedeemCodeData;
 import com.akashic.redeemcode.server.storage.RedemptionEntry;
 import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
+import com.akashic.redeemcode.server.storage.WorldContext;
 
 /** {@code /aredeem}: administração dos códigos. Permissão {@code akashicredeemcode.admin}. */
 public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBS = Arrays.asList("create", "delete", "list", "info", "enable", "disable",
-            "setuses", "setexpire", "addreward", "delreward", "rewards", "history", "reset", "open", "reload");
+            "setuses", "setexpire", "addreward", "delreward", "rewards", "history", "reset", "open", "reload", "worlds", "groups");
 
     /** Subcomandos em português (o que aparece na ajuda e no Tab) → nome interno. */
     private static final Map<String, String> PT = new LinkedHashMap<String, String>();
@@ -45,6 +49,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         PT.put("desativar", "disable");
         PT.put("usos", "setuses");
         PT.put("validade", "setexpire");
+        PT.put("mundos", "worlds");
+        PT.put("grupos", "groups");
         PT.put("historico", "history");
         PT.put("resetar", "reset");
         PT.put("apagar", "delete");
@@ -102,6 +108,22 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             }
             plugin.bridge().openScreen(target);
             send(sender, "&aTela aberta para " + target.getName() + ".");
+            return;
+        }
+        if ("groups".equals(sub)) {
+            Map<String, Set<String>> all = plugin.worldGroups().allGroups();
+            send(sender, "&6Grupos de mundo (" + all.size() + "):");
+            for (Map.Entry<String, Set<String>> e : all.entrySet()) {
+                send(sender, " &egrupo:" + e.getKey() + " &7" + joinSorted(e.getValue()));
+            }
+            if (all.isEmpty()) {
+                send(sender, " &7(nenhum; declare em gruposDeMundo no config.yml)");
+            }
+            if (sender instanceof Player) {
+                WorldContext here = plugin.worldGroups().contextOf((Player) sender);
+                send(sender, "&7Você está em &fmundo:" + here.world() + "&7, grupos: &f"
+                        + (here.groups().isEmpty() ? "nenhum" : joinSorted(here.groups())));
+            }
             return;
         }
         if ("list".equals(sub)) {
@@ -165,6 +187,27 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                     return lines(repo.setMaxUses(code, maxUses) ? "&aLimite atualizado." : "&cCódigo não encontrado.");
                 }
             });
+        } else if ("worlds".equals(sub)) {
+            need(args, 3, "/aredeem mundos <código> <grupo:nome|mundo:nome ...|limpar>");
+            final List<String> list = new ArrayList<String>();
+            if (!"limpar".equalsIgnoreCase(args[2]) && !"clear".equalsIgnoreCase(args[2])) {
+                for (int i = 2; i < args.length; i++) {
+                    String e = args[i].trim();
+                    if (!e.isEmpty()) {
+                        list.add(e.toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    if (!repo.setWorlds(code, list)) {
+                        return lines("&cCódigo não encontrado.");
+                    }
+                    return lines(list.isEmpty() ? "&aCódigo " + code + " liberado em qualquer mundo."
+                            : "&aCódigo " + code + " só vale em: &f" + join(list, " "));
+                }
+            });
         } else if ("setexpire".equals(sub)) {
             need(args, 3, "/aredeem validade <código> <7d|12h|30m|nunca>");
             final long expires = parseExpire(args[2]);
@@ -224,6 +267,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                     out.add("&6Código &e" + d.code + " &7(" + state(d, System.currentTimeMillis()) + ")");
                     out.add(" &7Usos: &f" + d.uses + "/" + (d.maxUses < 0 ? "∞" : d.maxUses));
                     out.add(" &7Criado: &f" + date(d.createdAt) + " &7Expira: &f" + date(d.expiresAt));
+                    out.add(" &7Mundos: &f" + (d.worlds.isEmpty() ? "qualquer" : join(d.worlds, " ")));
                     out.add(" &7Recompensas:");
                     for (int i = 0; i < d.rewards.size(); i++) {
                         out.add("  &e#" + (i + 1) + " &f" + d.rewards.get(i));
@@ -273,6 +317,16 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 names.add(p.getName());
             }
             StringUtil.copyPartialMatches(args[1], names, out);
+        } else if (args.length >= 3 && "worlds".equals(canonical(args[0]))) {
+            List<String> options = new ArrayList<String>();
+            options.add("limpar");
+            for (String g : plugin.worldGroups().allGroups().keySet()) {
+                options.add("grupo:" + g);
+            }
+            for (World w : Bukkit.getWorlds()) {
+                options.add("mundo:" + w.getName().toLowerCase(Locale.ROOT));
+            }
+            StringUtil.copyPartialMatches(args[args.length - 1], options, out);
         } else if (args.length == 3 && "addreward".equals(canonical(args[0]))) {
             StringUtil.copyPartialMatches(args[2], Arrays.asList("command:", "player_command:", "item:", "message:", "broadcast:"), out);
         }
@@ -317,6 +371,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         send(s, " &e/aredeem addrecompensa <código> <recompensa> &7| delrecompensa <código> <nº>");
         send(s, " &e/aredeem info|recompensas|historico|apagar|ativar|desativar <código>");
         send(s, " &e/aredeem usos <código> <n|-1> &7| validade <código> <tempo|nunca>");
+        send(s, " &e/aredeem mundos <código> <grupo:nome|mundo:nome ...|limpar> &7| grupos");
         send(s, " &e/aredeem resetar <código> <jogador> &7| listar | abrir <jogador> | recarregar");
         send(s, " &7Recompensas: command:..., player_command:..., item:modid:nome:meta:qtd, message:..., broadcast:...");
     }
@@ -408,6 +463,12 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             sb.append(a[i]);
         }
         return sb.toString();
+    }
+
+    private static String joinSorted(Set<String> set) {
+        List<String> l = new ArrayList<String>(set);
+        Collections.sort(l);
+        return join(l, ", ");
     }
 
     private static String join(List<String> l, String sep) {

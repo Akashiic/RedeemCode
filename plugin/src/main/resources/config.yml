@@ -24,7 +24,16 @@ limite:
   # Intervalo mínimo entre duas tentativas do mesmo jogador
   intervaloMinimoMs: 750
 
-# Use & para cores. {code} = código, {seconds} = segundos restantes.
+# Grupos de mundo para a whitelist dos códigos (/aredeem mundos <código> grupo:skyblock).
+# Grupos do MirrorProgress também são aceitos quando o plugin está instalado.
+gruposDeMundo:
+  skyblock:
+    - hoshieky_ilhas
+  # survival:
+  #   - world
+  #   - world_nether
+
+# Use & para cores. {code} = código, {seconds} = segundos restantes, {worlds} = mundos permitidos.
 mensagens:
   prefixo: '&6[Resgate] &r'
   recarregado: '&aConfiguração recarregada.'
@@ -41,3 +50,4 @@ mensagens:
   muitasTentativas: '&cMuitas tentativas. Aguarde {seconds}s.'
   ocupado: '&eAguarde, seu resgate anterior ainda está sendo processado.'
   erro: '&cErro interno ao resgatar. Avise a equipe.'
+  mundoErrado: '&cEsse código só pode ser resgatado em: &f{worlds}&c.'

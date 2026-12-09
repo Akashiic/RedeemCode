@@ -18,6 +18,7 @@ import com.akashic.redeemcode.common.RedeemStatus;
 import com.akashic.redeemcode.server.reward.RewardExecutor;
 import com.akashic.redeemcode.server.storage.RedeemOutcome;
 import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
+import com.akashic.redeemcode.server.storage.WorldContext;
 
 /**
  * Regras do resgate.
@@ -139,10 +140,12 @@ public final class RedeemService {
         final String uuid = id.toString();
         final String name = player.getName();
         final String ip = ipOf(player);
+        // Grupos resolvidos aqui, na thread principal; o banco só compara.
+        final WorldContext where = plugin.worldGroups().contextOf(player);
         async(new DbTask() {
             @Override
             public void run(SqlRedeemRepository repo) throws Exception {
-                final RedeemOutcome outcome = repo.redeem(code, uuid, name, ip, now);
+                final RedeemOutcome outcome = repo.redeem(code, uuid, name, ip, now, where);
                 plugin.sync(new Runnable() {
                     @Override
                     public void run() {
@@ -166,9 +169,12 @@ public final class RedeemService {
     private void finish(UUID id, final String code, final RedeemOutcome outcome) {
         final Player player = Bukkit.getPlayer(id);
         if (!outcome.status.isSuccess()) {
-            rateLimiter.recordFailure(id, config, System.currentTimeMillis());
+            // Mundo errado não é chute de código: não conta para o bloqueio.
+            if (outcome.status != RedeemStatus.WRONG_WORLD) {
+                rateLimiter.recordFailure(id, config, System.currentTimeMillis());
+            }
             if (player != null) {
-                reply(player, outcome.status, code, 0);
+                reply(player, outcome.status, code, 0, WorldContext.describe(outcome.worlds));
             }
             return;
         }
@@ -249,9 +255,14 @@ public final class RedeemService {
     // ------------------------------------------------------------------ util
 
     private void reply(Player player, RedeemStatus status, String code, long seconds) {
+        reply(player, status, code, seconds, "");
+    }
+
+    private void reply(Player player, RedeemStatus status, String code, long seconds, String worlds) {
         String text = RedeemConfig.color(config.message(status)
                 .replace("{code}", code == null ? "" : code)
-                .replace("{seconds}", String.valueOf(seconds)));
+                .replace("{seconds}", String.valueOf(seconds))
+                .replace("{worlds}", worlds));
         // Jogador com o mod recebe na tela; o chat garante o retorno para quem usou o comando.
         bridge.sendResult(player, status, text);
         player.sendMessage(RedeemConfig.color(config.chatPrefix) + text);
