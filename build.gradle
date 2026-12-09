@@ -1,0 +1,59 @@
+plugins {
+    id 'java'
+    id 'com.gtnewhorizons.retrofuturagradle' version '1.4.9'
+}
+
+group = 'com.akashic.redeemcode'
+version = project.modVersion
+base { archivesName = 'AkashicRedeemCode' }
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(8)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+minecraft {
+    mcVersion = '1.7.10'
+    username = 'Developer'
+    injectedTags.put('VERSION', project.version)
+}
+
+repositories {
+    maven { name = 'GTNH Maven'; url = 'https://nexus.gtnewhorizons.com/repository/public/' }
+    mavenCentral()
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('mcmod.info') {
+        expand 'version': project.version
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+}
+
+test {
+    useJUnit()
+    testLogging { events 'passed', 'failed'; exceptionFormat 'full' }
+}
+
+// Prévia da tela sem servidor: gradle runClient -Ppreview=idle|typing|loading|success|error
+tasks.named('runClient') {
+    if (project.hasProperty('preview')) {
+        systemProperty 'akashicredeemcode.preview', project.property('preview')
+    }
+}
+if (project.hasProperty('previewSize')) {
+    tasks.named('runClient') {
+        def wh = project.property('previewSize').toString().split('x')
+        args '--width', wh[0], '--height', wh[1]
+    }
+}

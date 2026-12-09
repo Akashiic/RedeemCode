@@ -1,0 +1,125 @@
+package com.akashic.redeemcode.client;
+
+import java.io.File;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+import com.akashic.redeemcode.client.screen.GuiRedeemCode;
+import com.akashic.redeemcode.common.CommonProxy;
+import com.akashic.redeemcode.common.RedeemStatus;
+
+import cpw.mods.fml.client.registry.ClientRegistry;
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.InputEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.config.Configuration;
+import org.lwjgl.input.Keyboard;
+
+/** Lado cliente: tecla de atalho, botão no inventário e ponte entre rede e tela. */
+public final class ClientProxy extends CommonProxy {
+
+    private final Queue<Runnable> clientThread = new ConcurrentLinkedQueue<Runnable>();
+    private KeyBinding openKey;
+    private boolean inventoryButton = true;
+
+    @Override
+    public void preInit(FMLPreInitializationEvent event) {
+        super.preInit(event);
+        File file = new File(event.getModConfigurationDirectory(), "akashicredeemcode-client.cfg");
+        Configuration cfg = new Configuration(file);
+        cfg.load();
+        inventoryButton = cfg.getBoolean("inventoryButton", "client", true, "Mostra o botão de resgate no inventário.");
+        if (cfg.hasChanged()) {
+            cfg.save();
+        }
+    }
+
+    @Override
+    public void init(FMLInitializationEvent event) {
+        super.init(event);
+        openKey = new KeyBinding("key.akashicredeemcode.open", Keyboard.KEY_K, "key.categories.akashicredeemcode");
+        ClientRegistry.registerKeyBinding(openKey);
+        FMLCommonHandler.instance().bus().register(this);
+        if (inventoryButton) {
+            MinecraftForge.EVENT_BUS.register(new InventoryButtonHandler());
+        }
+        final String preview = System.getProperty("akashicredeemcode.preview");
+        if (preview != null) {
+            MinecraftForge.EVENT_BUS.register(new PreviewHandler(preview));
+        }
+    }
+
+    @SubscribeEvent
+    public void onKey(InputEvent.KeyInputEvent event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (openKey != null && openKey.isPressed() && mc.currentScreen == null && mc.thePlayer != null) {
+            openScreen();
+        }
+    }
+
+    @SubscribeEvent
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+        Runnable task;
+        while ((task = clientThread.poll()) != null) {
+            task.run();
+        }
+    }
+
+    public static void openScreen() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer != null) {
+            mc.displayGuiScreen(new GuiRedeemCode());
+        }
+    }
+
+    @Override
+    public void handleOpenScreen() {
+        clientThread.add(new Runnable() {
+            @Override
+            public void run() {
+                openScreen();
+            }
+        });
+    }
+
+    @Override
+    public void handleRedeemResult(final RedeemStatus status, final String message) {
+        clientThread.add(new Runnable() {
+            @Override
+            public void run() {
+                GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+                if (screen instanceof GuiRedeemCode) {
+                    ((GuiRedeemCode) screen).onResult(status, message);
+                }
+            }
+        });
+    }
+
+    /** Só desenvolvimento: troca o menu principal pela tela num estado fixo, para tirar screenshots. */
+    public static final class PreviewHandler {
+        private final String mode;
+
+        PreviewHandler(String mode) {
+            this.mode = mode;
+        }
+
+        @SubscribeEvent
+        public void onOpen(net.minecraftforge.client.event.GuiOpenEvent event) {
+            if (event.gui instanceof net.minecraft.client.gui.GuiMainMenu) {
+                GuiRedeemCode screen = new GuiRedeemCode();
+                screen.applyPreview(mode);
+                event.gui = screen;
+            }
+        }
+    }
+}
