@@ -25,11 +25,13 @@ public final class RedeemConfig {
     public int cooldownSeconds = 120;
     public int requestIntervalMillis = 750;
 
-    public String chatPrefix = "&6[Resgate] &r";
+    public String chatPrefix = "&6&lRESGATE &8\u2502 &7";
     public String messageReloaded = "&aConfiguração recarregada.";
     public String messageInventoryFull = "&eSeu inventário estava cheio. Alguns itens foram jogados no chão.";
     public String messagePendingDelivered = "&aVocê recebeu recompensas pendentes de códigos resgatados.";
-    public String messageUsage = "&eUse &f/resgatar <código>&e. Com o mod AkashicRedeemCode, &f/resgatar&e abre a tela.";
+    public String messageUsage = "&7Use &f/resgatar &e<código>";
+    public String messageUsageHint = "&8Com o mod AkashicRedeemCode, &7/resgatar &8abre a tela.";
+    public boolean successCard = true;
     public String messageNoPermission = "&cVocê não tem permissão para isso.";
     public final Map<RedeemStatus, String> statusMessages = new EnumMap<RedeemStatus, String>(RedeemStatus.class);
 
@@ -72,6 +74,8 @@ public final class RedeemConfig {
         messageInventoryFull = msg.getString("inventarioCheio", messageInventoryFull);
         messagePendingDelivered = msg.getString("pendentesEntregues", messagePendingDelivered);
         messageUsage = msg.getString("uso", messageUsage);
+        messageUsageHint = msg.getString("usoDica", messageUsageHint);
+        successCard = msg.getBoolean("cartaoDeSucesso", successCard);
         messageNoPermission = msg.getString("semPermissao", messageNoPermission);
         status(msg, "sucesso", RedeemStatus.SUCCESS);
         status(msg, "codigoInvalido", RedeemStatus.INVALID_CODE);

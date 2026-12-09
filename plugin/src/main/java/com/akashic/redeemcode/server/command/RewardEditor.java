@@ -14,6 +14,7 @@ import org.bukkit.inventory.ItemStack;
 
 import com.akashic.redeemcode.server.AkashicRedeemPlugin;
 import com.akashic.redeemcode.server.RedeemService;
+import com.akashic.redeemcode.server.chat.ChatStyle;
 import com.akashic.redeemcode.server.reward.NmsItems;
 import com.akashic.redeemcode.server.reward.RewardExecutor;
 import com.akashic.redeemcode.server.storage.RedeemCodeData;
@@ -32,6 +33,7 @@ public final class RewardEditor implements Listener {
     enum Mode { ADD, EDIT }
 
     private static final int SIZE = 54;
+    private static final String NOTE = "&6&l" + ChatStyle.BULLET + " &r";
 
     private final AkashicRedeemPlugin plugin;
 
@@ -42,7 +44,7 @@ public final class RewardEditor implements Listener {
     /** Abre o baú. No modo EDIT os itens atuais são carregados do banco primeiro. */
     void open(final Player admin, final String code, final Mode mode) {
         if (NmsItems.failure() != null) {
-            Chat.send(admin, "&cEste servidor não permite salvar itens com NBT: " + NmsItems.failure());
+            Chat.send(admin, NOTE + "&cEste servidor não permite salvar itens com NBT: " + NmsItems.failure());
             return;
         }
         final RedeemService service = plugin.service();
@@ -57,7 +59,7 @@ public final class RewardEditor implements Listener {
                     @Override
                     public void run() {
                         if (data == null) {
-                            Chat.send(admin, "&cCódigo " + code + " não encontrado.");
+                            Chat.send(admin, NOTE + "&cCódigo " + code + " não encontrado.");
                             return;
                         }
                         if (!admin.isOnline()) {
@@ -82,16 +84,16 @@ public final class RewardEditor implements Listener {
                             }
                         }
                         admin.openInventory(inv);
-                        Chat.send(admin, mode == Mode.ADD
+                        Chat.send(admin, NOTE + (mode == Mode.ADD
                                 ? "&7Coloque os itens no baú e feche para salvar em &e" + code + "&7."
-                                : "&7Tire ou coloque itens e feche para salvar. Baú vazio remove todos os itens de &e" + code + "&7.");
+                                : "&7Tire ou coloque itens e feche para salvar. Baú vazio remove todos os itens de &e" + code + "&7."));
                     }
                 });
             }
 
             @Override
             public void failed(Exception e) {
-                Chat.send(admin, "&cErro de banco: " + e.getMessage());
+                Chat.send(admin, NOTE + "&cErro de banco: " + e.getMessage());
             }
         });
     }
@@ -132,10 +134,10 @@ public final class RewardEditor implements Listener {
         }
         event.getInventory().clear();
         if (unreadable > 0) {
-            Chat.send(admin, "&c" + unreadable + " item(ns) não puderam ser salvos.");
+            Chat.send(admin, NOTE + "&c" + unreadable + " item(ns) não puderam ser salvos.");
         }
         if (session.mode == Mode.ADD && items.isEmpty()) {
-            Chat.send(admin, "&7Nada adicionado.");
+            Chat.send(admin, NOTE + "&7Nada adicionado.");
             return;
         }
         save(admin, session, items);
@@ -151,7 +153,7 @@ public final class RewardEditor implements Listener {
             public void run(SqlRedeemRepository repo) throws Exception {
                 RedeemCodeData data = repo.find(session.code);
                 if (data == null) {
-                    reply(admin, "&cO código " + session.code + " foi apagado enquanto o baú estava aberto.");
+                    reply(admin, NOTE + "&cO código " + session.code + " foi apagado enquanto o baú estava aberto.");
                     return;
                 }
                 List<String> rewards = new ArrayList<String>();
@@ -163,14 +165,14 @@ public final class RewardEditor implements Listener {
                 }
                 rewards.addAll(items);
                 repo.setRewards(session.code, rewards);
-                reply(admin, session.mode == Mode.ADD
+                reply(admin, NOTE + (session.mode == Mode.ADD
                         ? "&a" + items.size() + " item(ns) adicionado(s) a &e" + session.code + "&a."
-                        : "&aItens de &e" + session.code + "&a salvos (" + items.size() + ").");
+                        : "&aItens de &e" + session.code + "&a salvos (" + items.size() + ")."));
             }
 
             @Override
             public void failed(Exception e) {
-                Chat.send(admin, "&cErro de banco ao salvar itens: " + e.getMessage());
+                Chat.send(admin, NOTE + "&cErro de banco ao salvar itens: " + e.getMessage());
             }
         });
     }

@@ -15,6 +15,7 @@ import org.bukkit.entity.Player;
 
 import com.akashic.redeemcode.common.CodeFormat;
 import com.akashic.redeemcode.common.RedeemStatus;
+import com.akashic.redeemcode.server.chat.ChatStyle;
 import com.akashic.redeemcode.server.reward.RewardExecutor;
 import com.akashic.redeemcode.server.storage.RedeemOutcome;
 import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
@@ -196,7 +197,13 @@ public final class RedeemService {
             return;
         }
         boolean overflow = rewards.give(player, code, outcome.rewards);
-        reply(player, RedeemStatus.SUCCESS, code, 0);
+        if (config.successCard) {
+            String text = RedeemConfig.color(config.message(RedeemStatus.SUCCESS).replace("{code}", code));
+            bridge.sendResult(player, RedeemStatus.SUCCESS, text);
+            successCard(player, code, outcome.rewards);
+        } else {
+            reply(player, RedeemStatus.SUCCESS, code, 0);
+        }
         if (overflow) {
             chat(player, config.messageInventoryFull);
         }
@@ -266,6 +273,36 @@ public final class RedeemService {
         // Jogador com o mod recebe na tela; o chat garante o retorno para quem usou o comando.
         bridge.sendResult(player, status, text);
         player.sendMessage(RedeemConfig.color(config.chatPrefix) + text);
+    }
+
+    /** Cartão centralizado de sucesso no chat. */
+    private void successCard(Player player, String code, List<String> list) {
+        int items = 0;
+        int extras = 0;
+        for (String r : list) {
+            String t = r.toLowerCase(java.util.Locale.ROOT);
+            if (t.startsWith("itemstack:") || t.startsWith("item:")) {
+                items++;
+            } else if (t.startsWith("command:") || t.startsWith("console_command:") || t.startsWith("player_command:")) {
+                extras++;
+            }
+        }
+        StringBuilder summary = new StringBuilder();
+        if (items > 0) {
+            summary.append("\u00a7b").append(items).append(items == 1 ? " item" : " itens");
+        }
+        if (extras > 0) {
+            if (summary.length() > 0) {
+                summary.append(" \u00a78").append(ChatStyle.DOT).append(' ');
+            }
+            summary.append("\u00a7d").append(extras).append(extras == 1 ? " bônus" : " bônus");
+        }
+        player.sendMessage(ChatStyle.rule("\u00a7e\u00a7lCÓDIGO RESGATADO"));
+        player.sendMessage(ChatStyle.center("\u00a77Você resgatou \u00a7f\u00a7l" + code));
+        if (summary.length() > 0) {
+            player.sendMessage(ChatStyle.center(summary.toString()));
+        }
+        player.sendMessage(ChatStyle.rule());
     }
 
     public void chat(Player player, String message) {

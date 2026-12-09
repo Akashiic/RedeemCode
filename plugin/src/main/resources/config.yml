@@ -35,11 +35,14 @@ gruposDeMundo:
 
 # Use & para cores. {code} = código, {seconds} = segundos restantes, {worlds} = mundos permitidos.
 mensagens:
-  prefixo: '&6[Resgate] &r'
+  prefixo: '&6&lRESGATE &8│ &7'
+  # Sucesso em cartão centralizado (true) ou numa linha só (false)
+  cartaoDeSucesso: true
   recarregado: '&aConfiguração recarregada.'
   inventarioCheio: '&eSeu inventário estava cheio. Alguns itens foram jogados no chão.'
   pendentesEntregues: '&aVocê recebeu recompensas pendentes de códigos resgatados.'
-  uso: '&eUse &f/resgatar <código>&e. Com o mod AkashicRedeemCode, &f/resgatar&e abre a tela.'
+  uso: '&7Use &f/resgatar &e<código>'
+  usoDica: '&8Com o mod AkashicRedeemCode, &7/resgatar &8abre a tela.'
   semPermissao: '&cVocê não tem permissão para isso.'
   sucesso: '&aCódigo resgatado com sucesso!'
   codigoInvalido: '&cCódigo inválido.'

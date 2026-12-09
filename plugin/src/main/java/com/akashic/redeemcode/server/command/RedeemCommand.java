@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 
 import com.akashic.redeemcode.server.AkashicRedeemPlugin;
 import com.akashic.redeemcode.server.RedeemConfig;
+import com.akashic.redeemcode.server.chat.ChatStyle;
 
 /**
  * {@code /resgatar} abre a tela (com o mod); {@code /resgatar <código>} resgata direto e funciona sem o mod.
@@ -31,7 +32,10 @@ public final class RedeemCommand implements CommandExecutor {
             if (plugin.bridge().hasMod(player)) {
                 plugin.bridge().openScreen(player);
             } else {
-                player.sendMessage(RedeemConfig.color(cfg.chatPrefix + cfg.messageUsage));
+                player.sendMessage(ChatStyle.rule("\u00a76\u00a7lRESGATAR CÓDIGO"));
+                player.sendMessage(ChatStyle.center(RedeemConfig.color(cfg.messageUsage)));
+                player.sendMessage(ChatStyle.center(RedeemConfig.color(cfg.messageUsageHint)));
+                player.sendMessage(ChatStyle.rule());
             }
             return true;
         }

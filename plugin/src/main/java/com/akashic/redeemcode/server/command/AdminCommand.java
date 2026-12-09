@@ -24,6 +24,7 @@ import org.bukkit.util.StringUtil;
 import com.akashic.redeemcode.common.CodeFormat;
 import com.akashic.redeemcode.server.AkashicRedeemPlugin;
 import com.akashic.redeemcode.server.RedeemService;
+import com.akashic.redeemcode.server.chat.ChatStyle;
 import com.akashic.redeemcode.server.reward.RewardExecutor;
 import com.akashic.redeemcode.server.storage.RedeemCodeData;
 import com.akashic.redeemcode.server.storage.RedemptionEntry;
@@ -48,7 +49,14 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     private static final Pattern DURATION = Pattern.compile("\\d+[smhdw]");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
-    private static final int PAGE = 10;
+    private static final int PAGE = 8;
+    private static final String EDIT_BTN = "&8[&emudar&8]";
+    private static final String NOTE = "&6&l" + ChatStyle.BULLET + " &r";
+    private static final char BULLET = ChatStyle.BULLET;
+    private static final char LAQUO = '\u00ab';
+    private static final char DOT = ChatStyle.DOT;
+    private static final char BAR = ChatStyle.BAR;
+    private static final char SQUARE = ChatStyle.SQUARE;
 
     /** Palavra digitada → ação. Português primeiro (é o que aparece no Tab), inglês como apelido. */
     private static final Map<String, String> ROOT = new HashMap<String, String>();
@@ -99,7 +107,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         try {
             execute(sender, args);
         } catch (UsageException e) {
-            Chat.send(sender, "&c" + e.getMessage());
+            Chat.send(sender, NOTE + "&c" + e.getMessage());
         }
         return true;
     }
@@ -107,7 +115,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     private void execute(CommandSender sender, String[] args) {
         String action = args.length == 0 ? "help" : ROOT.get(lower(args[0]));
         if (action == null) {
-            Chat.send(sender, "&cSubcomando desconhecido: " + args[0]);
+            Chat.send(sender, NOTE + "&cSubcomando desconhecido: &f" + args[0]);
             help(sender);
             return;
         }
@@ -127,7 +135,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             open(sender, args[1]);
         } else if ("reload".equals(action)) {
             plugin.reloadSettings();
-            Chat.send(sender, plugin.settings().messageReloaded);
+            Chat.send(sender, NOTE + plugin.settings().messageReloaded);
         }
     }
 
@@ -144,7 +152,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             String a = lower(args[i]);
             if (DURATION.matcher(a).matches() || "nunca".equals(a) || "never".equals(a)) {
                 expires = parseExpire(a);
-                timeText = expires == 0 ? "nunca" : a;
+                timeText = expires == 0 ? "nunca" : humanDuration(a);
             } else if (NUMBER.matcher(a).matches() || "ilimitado".equals(a) || "infinito".equals(a)) {
                 uses = parseUses(a);
             } else {
@@ -159,21 +167,35 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             @Override
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
                 if (!repo.create(code, maxUses, expiresAt, System.currentTimeMillis())) {
-                    out.add(text("&cO código " + code + " já existe. ").and(click("&e[abrir painel]", "/aredeem codigo " + code, "Ver o código")));
+                    out.add(note("&cO código &f" + code + "&c já existe. ").and(click("&e[abrir painel]", "/aredeem codigo " + code, "Ver o código")));
                     return;
                 }
                 if (!whitelist.isEmpty()) {
                     repo.setWorlds(code, whitelist);
                 }
-                out.add(text("&aCódigo &e" + code + "&a criado."));
-                out.add(text(" &7Validade: &f" + timeLabel + " &7· Mundos: &f" + worldsLabel(whitelist)
-                        + " &7· Usos: &f" + (maxUses < 0 ? "ilimitado" : String.valueOf(maxUses))));
-                out.add(text(" &7Agora adicione recompensas: ")
-                        .and(click("&b[+ itens]", "/aredeem codigo " + code + " add itens", "Abre um baú: coloque os itens e feche"))
-                        .and(text(" "))
-                        .and(suggest("&d[+ comando]", "/aredeem codigo " + code + " add comando ", "Ex.: eco give %player% 50000")));
+                renderCreated(code, timeLabel, whitelist, maxUses, out);
             }
         });
+    }
+
+    static void renderCreated(String code, String timeLabel, List<String> whitelist, int maxUses, List<Line> out) {
+        {
+            {
+                String base = "/aredeem codigo " + code + " ";
+                out.add(rule("&a&lCÓDIGO CRIADO"));
+                out.add(text("&f&l" + code).centered());
+                out.add(text("&7validade &f" + timeLabel + " &8" + DOT + " &7mundos &f" + worldsShort(whitelist)
+                        + " &8" + DOT + " &7usos &f" + (maxUses < 0 ? "ilimitado" : String.valueOf(maxUses))).centered());
+                out.add(thin());
+                out.add(text("&7Agora adicione as recompensas").centered());
+                out.add(click("&b&l[+ itens]", base + "add itens", "Abre um baú: coloque os itens e feche")
+                        .and(text("   "))
+                        .and(suggest("&d&l[+ comando]", base + "add comando ", "Ex.: eco give %player% 50000"))
+                        .and(text("   "))
+                        .and(click("&e&l[painel]", "/aredeem codigo " + code, "Ver o código")).centered());
+                out.add(rule(null));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ listar
@@ -182,34 +204,43 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         db(sender, new Job() {
             @Override
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
-                List<RedeemCodeData> all = repo.list();
-                int pages = Math.max(1, (all.size() + PAGE - 1) / PAGE);
-                int p = Math.min(page, pages);
-                out.add(text("&6&lCódigos &7(" + all.size() + ") página " + p + "/" + pages + "  ")
-                        .and(suggest("&a[+ criar]", "/aredeem criar ", "/aredeem criar <CÓDIGO> [tempo] [mundo] [usos]")));
-                long now = System.currentTimeMillis();
-                for (int i = (p - 1) * PAGE; i < Math.min(all.size(), p * PAGE); i++) {
-                    RedeemCodeData d = all.get(i);
-                    out.add(text(" ")
-                            .and(click(stateColor(d, now) + d.code, "/aredeem codigo " + d.code, "Abrir painel de " + d.code))
-                            .and(text(" &7" + state(d, now) + " · " + d.uses + "/" + (d.maxUses < 0 ? "∞" : d.maxUses)
-                                    + " · " + d.rewards.size() + " recompensa(s)" + (d.worlds.isEmpty() ? "" : " · " + WorldContext.describe(d.worlds)))));
-                }
-                if (all.isEmpty()) {
-                    out.add(text(" &7Nenhum código ainda."));
-                }
-                if (pages > 1) {
-                    Line nav = text(" ");
-                    if (p > 1) {
-                        nav.and(click("&e« anterior", "/aredeem codigos " + (p - 1), "Página " + (p - 1))).and(text("  "));
-                    }
-                    if (p < pages) {
-                        nav.and(click("&epróxima »", "/aredeem codigos " + (p + 1), "Página " + (p + 1)));
-                    }
-                    out.add(nav);
-                }
+                renderList(repo.list(), page, System.currentTimeMillis(), out);
             }
         });
+    }
+
+    static void renderList(List<RedeemCodeData> all, int page, long now, List<Line> out) {
+        {
+            {
+                int pages = Math.max(1, (all.size() + PAGE - 1) / PAGE);
+                int p = Math.min(page, pages);
+                out.add(rule("&6&lCÓDIGOS &8(&f" + all.size() + "&8)"));
+                for (int i = (p - 1) * PAGE; i < Math.min(all.size(), p * PAGE); i++) {
+                    RedeemCodeData d = all.get(i);
+                    String hover = "&6&l" + d.code + "\n&7" + state(d, now) + "\n&7Usos: &f" + usesLabel(d)
+                            + "\n&7Expira: &f" + date(d.expiresAt) + "\n&7Mundos: &f" + worldsShort(d.worlds)
+                            + "\n&7Recompensas: &f" + d.rewards.size() + "\n\n&eClique para abrir";
+                    out.add(text("  " + stateColor(d, now) + SQUARE + " ")
+                            .and(click(column("&f" + d.code, 118), "/aredeem codigo " + d.code, hover))
+                            .and(text(column("&7" + usesLabel(d) + " usos", 58)
+                                    + "&7" + d.rewards.size() + " recomp." + (d.worlds.isEmpty() ? "" : " &8" + DOT + " &7" + worldsShort(d.worlds)))));
+                }
+                if (all.isEmpty()) {
+                    out.add(text("&7Nenhum código ainda.").centered());
+                }
+                Line nav = new Line();
+                if (p > 1) {
+                    nav.and(click("&e" + LAQUO + " anterior", "/aredeem codigos " + (p - 1), "Página " + (p - 1))).and(text("   "));
+                }
+                nav.and(text("&7página &f" + p + "&8/&f" + pages));
+                if (p < pages) {
+                    nav.and(text("   ")).and(click("&epróxima " + BULLET, "/aredeem codigos " + (p + 1), "Página " + (p + 1)));
+                }
+                nav.and(text("   ")).and(suggest("&a&l[+ criar]", "/aredeem criar ", "/aredeem criar <CÓDIGO> [tempo] [mundo] [usos]"));
+                out.add(nav.centered());
+                out.add(rule(null));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ código
@@ -302,7 +333,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             });
         } else if ("delete".equals(action)) {
             if (rest.length < 2 || !"confirmar".equals(lower(rest[1])) && !"confirm".equals(lower(rest[1]))) {
-                send(sender, text("&eApagar " + code + " remove o código e as recompensas dele. ")
+                send(sender, note("&eApagar &f" + code + "&e remove o código e as recompensas. ")
                         .and(click("&c&l[confirmar]", "/aredeem codigo " + code + " apagar confirmar", "Apagar de vez")));
                 return;
             }
@@ -321,36 +352,44 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
                 RedeemCodeData d = repo.find(code);
                 if (d == null) {
-                    out.add(text("&cCódigo " + code + " não encontrado. ")
+                    out.add(note("&cCódigo &f" + code + "&c não encontrado. ")
                             .and(suggest("&a[criar]", "/aredeem criar " + code + " ", "Criar " + code)));
                     return;
                 }
-                long now = System.currentTimeMillis();
-                String base = "/aredeem codigo " + code + " ";
-                out.add(text("&6&l" + d.code + " " + stateColor(d, now) + "(" + state(d, now) + ")"));
-                out.add(text(" &7Usos: &f" + d.uses + "/" + (d.maxUses < 0 ? "∞" : d.maxUses) + " ")
-                        .and(suggest("&8[mudar]", base + "usos ", "Número ou ilimitado")));
-                out.add(text(" &7Expira: &f" + date(d.expiresAt) + " ")
-                        .and(suggest("&8[mudar]", base + "tempo ", "30s, 10m, 12h, 3d, 2w ou nunca")));
-                out.add(text(" &7Mundos: &f" + worldsLabel(d.worlds) + " ")
-                        .and(suggest("&8[mudar]", base + "mundo ", "aqui, grupo, todos, grupo:nome ou mundo:nome")));
-                out.add(text(" &7Recompensas (" + d.rewards.size() + "):"));
-                addRewardLines(out, code, d.rewards);
-                out.add(text(" ")
-                        .and(click("&b[+ itens]", base + "add itens", "Abre um baú: coloque os itens e feche"))
-                        .and(text(" "))
-                        .and(click("&b[editar itens]", base + "edit itens", "Abre um baú com os itens atuais"))
-                        .and(text(" "))
-                        .and(suggest("&d[+ comando]", base + "add comando ", "Use %player% para o nome do jogador")));
-                out.add(text(" ")
-                        .and(d.enabled ? click("&e[desativar]", base + "desativar", "Ninguém consegue resgatar enquanto estiver desativado")
-                                : click("&a[ativar]", base + "ativar", "Liberar o resgate"))
-                        .and(text(" "))
-                        .and(click("&7[histórico]", base + "historico", "Últimos resgates"))
-                        .and(text(" "))
-                        .and(click("&c[apagar]", base + "apagar", "Pede confirmação")));
+                renderPanel(d, System.currentTimeMillis(), out);
             }
         });
+    }
+
+    static void renderPanel(RedeemCodeData d, long now, List<Line> out) {
+        String code = d.code;
+        String base = "/aredeem codigo " + code + " ";
+        {
+            {
+                out.add(rule("&6&l" + d.code));
+                out.add(text(stateColor(d, now) + SQUARE + " " + stateColor(d, now) + "&l" + state(d, now).toUpperCase(Locale.ROOT)).centered());
+                out.add(field("Usos", "&f" + usesLabel(d)).and(suggest(EDIT_BTN, base + "usos ", "Número ou ilimitado")));
+                out.add(field("Expira", "&f" + date(d.expiresAt)).and(suggest(EDIT_BTN, base + "tempo ", "30s, 10m, 12h, 3d, 2w ou nunca")));
+                out.add(field("Mundos", "&f" + worldsShort(d.worlds)).and(suggest(EDIT_BTN, base + "mundo ", "aqui, grupo, todos, grupo:nome ou mundo:nome")));
+                out.add(field("Resgates", "&f" + d.uses).and(click("&8[&ehistórico&8]", base + "historico", "Últimos resgates")));
+                out.add(thin());
+                out.add(text("&7Recompensas &8(&f" + d.rewards.size() + "&8)").centered());
+                addRewardLines(out, code, d.rewards);
+                out.add(thin());
+                out.add(click("&b&l[+ itens]", base + "add itens", "Abre um baú: coloque os itens e feche")
+                        .and(text("  "))
+                        .and(click("&b&l[editar itens]", base + "edit itens", "Abre um baú com os itens atuais"))
+                        .and(text("  "))
+                        .and(suggest("&d&l[+ comando]", base + "add comando ", "Use %player% para o nome do jogador")).centered());
+                out.add((d.enabled ? click("&e[desativar]", base + "desativar", "Ninguém consegue resgatar enquanto estiver desativado")
+                                : click("&a[ativar]", base + "ativar", "Liberar o resgate"))
+                        .and(text("   "))
+                        .and(click("&7[todos os códigos]", "/aredeem codigos", "Voltar para a lista"))
+                        .and(text("   "))
+                        .and(click("&c[apagar]", base + "apagar", "Pede confirmação")).centered());
+                out.add(rule(null));
+            }
+        }
     }
 
     private void rewards(final CommandSender sender, final String code) {
@@ -359,21 +398,22 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
                 RedeemCodeData d = repo.find(code);
                 if (d == null) {
-                    out.add(text("&cCódigo " + code + " não encontrado."));
+                    out.add(note("&cCódigo &f" + code + "&c não encontrado."));
                     return;
                 }
-                out.add(text("&6Recompensas de &e" + code + "&6:"));
+                out.add(rule("&6&lRECOMPENSAS &8" + DOT + " &e" + code));
                 addRewardLines(out, code, d.rewards);
+                out.add(rule(null));
             }
         });
     }
 
-    private void addRewardLines(List<Line> out, String code, List<String> rewards) {
+    static void addRewardLines(List<Line> out, String code, List<String> rewards) {
         if (rewards.isEmpty()) {
-            out.add(text("  &c(nenhuma)"));
+            out.add(text("&8nenhuma ainda").centered());
         }
         for (int i = 0; i < rewards.size(); i++) {
-            out.add(text("  &e#" + (i + 1) + " " + RewardExecutor.describe(rewards.get(i)) + " ")
+            out.add(text("  " + column("&e" + (i + 1), 14) + "&8" + BAR + " " + RewardExecutor.describe(rewards.get(i)) + " ")
                     .and(click("&c[x]", "/aredeem codigo " + code + " remover " + (i + 1), "Remover esta recompensa")));
         }
     }
@@ -384,13 +424,13 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
                 RedeemCodeData d = repo.find(code);
                 if (d == null) {
-                    out.add(text("&cCódigo " + code + " não encontrado."));
+                    out.add(note("&cCódigo &f" + code + "&c não encontrado."));
                     return;
                 }
                 List<String> list = new ArrayList<String>(d.rewards);
                 list.add(reward);
                 repo.setRewards(code, list);
-                out.add(text("&aAdicionado a " + code + ": " + RewardExecutor.describe(reward) + " ")
+                out.add(note("&aAdicionado a &f" + code + "&8: " + RewardExecutor.describe(reward) + " ")
                         .and(click("&e[painel]", "/aredeem codigo " + code, "Ver o código")));
             }
         });
@@ -402,17 +442,17 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
                 RedeemCodeData d = repo.find(code);
                 if (d == null) {
-                    out.add(text("&cCódigo " + code + " não encontrado."));
+                    out.add(note("&cCódigo &f" + code + "&c não encontrado."));
                     return;
                 }
                 if (index >= d.rewards.size()) {
-                    out.add(text("&cNão existe recompensa #" + (index + 1) + "."));
+                    out.add(note("&cNão existe recompensa #" + (index + 1) + "."));
                     return;
                 }
                 List<String> list = new ArrayList<String>(d.rewards);
                 String removed = list.remove(index);
                 repo.setRewards(code, list);
-                out.add(text("&aRemovido: " + RewardExecutor.describe(removed)));
+                out.add(note("&aRemovido&8: " + RewardExecutor.describe(removed)));
             }
         });
     }
@@ -421,15 +461,16 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         db(sender, new Job() {
             @Override
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
-                List<RedemptionEntry> list = repo.history(code, 15);
-                out.add(text("&6Últimos resgates de &e" + code + "&6:"));
+                List<RedemptionEntry> list = repo.history(code, 12);
+                out.add(rule("&6&lHISTÓRICO &8" + DOT + " &e" + code));
                 for (RedemptionEntry e : list) {
-                    out.add(text(" &f" + e.playerName + " &7" + date(e.redeemedAt) + " &8" + e.ip + " ")
-                            .and(click("&8[resetar]", "/aredeem codigo " + code + " resetar " + e.playerName, "Deixar resgatar de novo")));
+                    out.add(text("  " + column("&f" + e.playerName, 104) + column("&7" + date(e.redeemedAt), 96) + "&8" + e.ip + " ")
+                            .and(click("&8[&eresetar&8]", "/aredeem codigo " + code + " resetar " + e.playerName, "Deixar resgatar de novo")));
                 }
                 if (list.isEmpty()) {
-                    out.add(text(" &7(nenhum)"));
+                    out.add(text("&8ninguém resgatou ainda").centered());
                 }
+                out.add(rule(null));
             }
         });
     }
@@ -438,18 +479,20 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     private void groups(CommandSender sender) {
         Map<String, Set<String>> all = plugin.worldGroups().allGroups();
-        Chat.send(sender, "&6Grupos de mundo (" + all.size() + "):");
+        send(sender, rule("&6&lGRUPOS DE MUNDO"));
         for (Map.Entry<String, Set<String>> e : all.entrySet()) {
-            Chat.send(sender, " &egrupo:" + e.getKey() + " &7" + joinSorted(e.getValue()));
+            send(sender, text("  &6" + SQUARE + " " + column("&f" + e.getKey(), 80) + "&7" + joinSorted(e.getValue())));
         }
         if (all.isEmpty()) {
-            Chat.send(sender, " &7(nenhum; declare em gruposDeMundo no config.yml)");
+            send(sender, text("&8nenhum; declare em gruposDeMundo no config.yml").centered());
         }
         if (sender instanceof Player) {
             WorldContext here = plugin.worldGroups().contextOf((Player) sender);
-            Chat.send(sender, "&7Você está em &fmundo:" + here.world() + "&7, grupos: &f"
-                    + (here.groups().isEmpty() ? "nenhum" : joinSorted(here.groups())));
+            send(sender, thin());
+            send(sender, text("&7Você está em &f" + here.world() + " &8" + DOT + " &7grupos &f"
+                    + (here.groups().isEmpty() ? "nenhum" : joinSorted(here.groups()))).centered());
         }
+        send(sender, rule(null));
     }
 
     private void open(CommandSender sender, String name) {
@@ -458,24 +501,38 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             throw new UsageException("Jogador " + name + " não está online.");
         }
         if (!plugin.bridge().hasMod(target)) {
-            Chat.send(sender, "&e" + target.getName() + " não está com o mod AkashicRedeemCode. Ele pode usar /resgatar <código>.");
+            Chat.send(sender, NOTE + "&e" + target.getName() + " não está com o mod AkashicRedeemCode. Ele pode usar /resgatar <código>.");
             return;
         }
         plugin.bridge().openScreen(target);
-        Chat.send(sender, "&aTela aberta para " + target.getName() + ".");
+        Chat.send(sender, NOTE + "&aTela aberta para " + target.getName() + ".");
     }
 
     private void help(CommandSender s) {
-        Chat.send(s, "&6&lAkashicRedeemCode &7- administração");
-        send(s, text(" ").and(suggest("&e/aredeem criar <CÓDIGO> [tempo] [mundo] [usos]", "/aredeem criar ",
-                "Ex.: /aredeem criar SKYBLOCK2027 3d grupo 100")));
-        Chat.send(s, "   &7tempo: 30s 10m 12h 3d 2w nunca · mundo: aqui, grupo, todos, grupo:nome, mundo:nome");
-        send(s, text(" ").and(click("&e/aredeem codigos", "/aredeem codigos", "Lista clicável")).and(text(" &7lista todos")));
-        send(s, text(" ").and(suggest("&e/aredeem codigo <CÓDIGO>", "/aredeem codigo ", "Painel do código")).and(text(" &7painel com atalhos")));
-        Chat.send(s, "   &7add itens &8(baú)&7 · add comando /eco give %player% 50000 · edit itens");
-        Chat.send(s, "   &7tempo · mundo · usos · remover <nº> · ativar · desativar · historico · resetar <jogador> · apagar");
-        Chat.send(s, " &e/aredeem grupos &7· &e/aredeem abrir <jogador> &7· &e/aredeem recarregar");
+        for (Line l : helpLines()) {
+            send(s, l);
+        }
     }
+
+    static List<Line> helpLines() {
+        List<Line> out = new ArrayList<Line>();
+        out.add(rule("&6&lAKASHIC &e&lREDEEM"));
+        out.add(text("&7Administração de códigos").centered());
+        out.add(text(" &6" + BULLET + " ").and(suggest("&e/aredeem criar &f<CÓDIGO>", "/aredeem criar ", "Ex.: /aredeem criar SKYBLOCK2027 3d grupo 100"))
+                .and(text(" &7[tempo] [mundo] [usos]")));
+        out.add(text("     &6tempo &f30s 10m 12h 3d 2w nunca"));
+        out.add(text("     &6mundo &faqui &8" + DOT + " &fgrupo &8" + DOT + " &ftodos &8" + DOT + " &fgrupo:nome"));
+        out.add(text(" &6" + BULLET + " ").and(click("&e/aredeem codigos", "/aredeem codigos", "Lista clicável")).and(text(" &7lista todos")));
+        out.add(text(" &6" + BULLET + " ").and(suggest("&e/aredeem codigo &f<CÓDIGO>", "/aredeem codigo ", "Painel do código")).and(text(" &7painel com atalhos")));
+        out.add(text("     &6add &fitens &8" + DOT + " &fcomando &8" + DOT + " &fmensagem   &6edit &fitens"));
+        out.add(text("     &ftempo &8" + DOT + " &fmundo &8" + DOT + " &fusos &8" + DOT + " &fremover &8" + DOT + " &fapagar"));
+        out.add(text(" &6" + BULLET + " ").and(click("&e/aredeem grupos", "/aredeem grupos", "Grupos de mundo"))
+                .and(text(" &8" + DOT + " ")).and(suggest("&e/aredeem abrir", "/aredeem abrir ", "Abre a tela para um jogador"))
+                .and(text(" &8" + DOT + " ")).and(click("&e/aredeem recarregar", "/aredeem recarregar", "Relê o config.yml")));
+        out.add(rule(null));
+        return out;
+    }
+
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
@@ -587,8 +644,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             @Override
             public void run(SqlRedeemRepository repo, List<Line> out) throws Exception {
                 out.add(change.apply(repo)
-                        ? text(ok + " ").and(click("&e[painel]", "/aredeem codigo " + code, "Ver o código"))
-                        : text("&cCódigo " + code + " não encontrado."));
+                        ? note(ok + " ").and(click("&8[&epainel&8]", "/aredeem codigo " + code, "Ver o código"))
+                        : note("&cCódigo &f" + code + "&c não encontrado."));
             }
         });
     }
@@ -596,7 +653,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     private void db(final CommandSender sender, final Job job) {
         RedeemService service = plugin.service();
         if (service == null) {
-            Chat.send(sender, "&cServiço de resgate indisponível.");
+            Chat.send(sender, NOTE + "&cServiço de resgate indisponível.");
             return;
         }
         service.async(new RedeemService.DbTask() {
@@ -616,19 +673,25 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
 
             @Override
             public void failed(Exception e) {
-                Chat.send(sender, "&cErro de banco: " + e.getMessage());
+                Chat.send(sender, NOTE + "&cErro de banco: " + e.getMessage());
             }
         });
     }
 
     // ------------------------------------------------------------------ linhas
 
-    /** Linha montada fora da thread principal e enviada nela. */
-    private static final class Line {
+    /** Linha montada fora da thread principal e enviada nela. Pode ser centralizada. */
+    static final class Line {
         final List<String[]> parts = new ArrayList<String[]>();
+        boolean centered;
 
         Line and(Line other) {
             parts.addAll(other.parts);
+            return this;
+        }
+
+        Line centered() {
+            centered = true;
             return this;
         }
     }
@@ -651,8 +714,55 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         return l;
     }
 
+    /** Resposta curta de uma linha, com o selo do plugin. */
+    private static Line note(String t) {
+        return text(NOTE + t);
+    }
+
+    /** Régua com título centralizado (ou cheia, sem título). */
+    private static Line rule(String title) {
+        return text(ChatStyle.rule(title == null ? null : ChatStyle.color(title)));
+    }
+
+    private static Line thin() {
+        return text(ChatStyle.thinRule());
+    }
+
+    /** "  Rótulo      valor " com os valores alinhados numa coluna. */
+    private static Line field(String label, String value) {
+        return text("  " + column("&7" + label, 62) + value + " ");
+    }
+
+    /** Texto seguido de espaços até ocupar {@code px} (alinha colunas na fonte proporcional). */
+    private static String column(String text, int px) {
+        String colored = ChatStyle.color(text);
+        int w = ChatStyle.width(colored);
+        return colored + (w < px ? ChatStyle.pad(px - w) : "§r ");
+    }
+
+    /** Texto final (com recuo) de cada linha, para prévias e testes. */
+    static List<String> plain(List<Line> lines) {
+        List<String> out = new ArrayList<String>();
+        for (Line line : lines) {
+            StringBuilder sb = new StringBuilder();
+            for (String[] p : line.parts) {
+                sb.append(ChatStyle.color(p[1]));
+            }
+            String text = sb.toString();
+            out.add(line.centered ? ChatStyle.centerPad(ChatStyle.width(text)) + text : text);
+        }
+        return out;
+    }
+
     private static void send(CommandSender to, Line line) {
         Chat.Line out = Chat.line();
+        if (line.centered) {
+            StringBuilder plain = new StringBuilder();
+            for (String[] p : line.parts) {
+                plain.append(ChatStyle.color(p[1]));
+            }
+            out.text(ChatStyle.centerPad(ChatStyle.width(plain.toString())));
+        }
         for (String[] p : line.parts) {
             if ("run".equals(p[0])) {
                 out.run(p[1], p[2], p[3]);
@@ -663,6 +773,25 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             }
         }
         out.send(to);
+    }
+
+    private static String usesLabel(RedeemCodeData d) {
+        return d.uses + "/" + (d.maxUses < 0 ? "∞" : String.valueOf(d.maxUses));
+    }
+
+    private static String worldsShort(List<String> worlds) {
+        return worlds.isEmpty() ? "todos" : WorldContext.describe(worlds);
+    }
+
+    private static String humanDuration(String d) {
+        String n = d.substring(0, d.length() - 1);
+        switch (d.charAt(d.length() - 1)) {
+            case 's': return n + " segundos";
+            case 'm': return n + " minutos";
+            case 'h': return n + " horas";
+            case 'd': return n + " dias";
+            default: return n + " semanas";
+        }
     }
 
     // ------------------------------------------------------------------ util

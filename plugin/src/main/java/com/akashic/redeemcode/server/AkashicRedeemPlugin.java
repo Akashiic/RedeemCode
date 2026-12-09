@@ -1,8 +1,15 @@
 package com.akashic.redeemcode.server;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import com.akashic.redeemcode.common.RedeemProtocol;
@@ -73,9 +80,36 @@ public final class AkashicRedeemPlugin extends JavaPlugin {
 
     /** Relê o config.yml. */
     public void reloadSettings() {
-        reloadConfig();
-        settings.read(getConfig());
-        configGroups.read(getConfig());
+        YamlConfiguration yml = new YamlConfiguration();
+        try {
+            // Sempre UTF-8: o leitor padrão do Bukkit 1.7.10 usa o charset do sistema e estraga acentos no Windows.
+            File file = new File(getDataFolder(), "config.yml");
+            yml.loadFromString(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            InputStream def = getResource("config.yml");
+            if (def != null) {
+                YamlConfiguration defaults = new YamlConfiguration();
+                defaults.loadFromString(new String(readAll(def), StandardCharsets.UTF_8));
+                yml.setDefaults(defaults);
+            }
+        } catch (Exception e) {
+            warn("config.yml inválido; usando os valores padrão até corrigir", e);
+        }
+        settings.read(yml);
+        configGroups.read(yml);
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
     }
 
     /** Integrações opcionais com plugins de grupos de mundo. */

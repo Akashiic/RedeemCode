@@ -46,5 +46,9 @@ processResources {
 
 test {
     useJUnit()
+    if (project.hasProperty('chatPreview')) {
+        systemProperty 'chat.preview', project.property('chatPreview')
+        outputs.upToDateWhen { false }
+    }
     testLogging { events 'passed', 'failed'; exceptionFormat 'full' }
 }
