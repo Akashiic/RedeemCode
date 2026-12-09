@@ -1,0 +1,373 @@
+package com.akashic.redeemcode.server.command;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+import com.akashic.redeemcode.common.CodeFormat;
+import com.akashic.redeemcode.common.network.PacketOpenScreen;
+import com.akashic.redeemcode.common.network.RedeemNetwork;
+import com.akashic.redeemcode.server.RedeemConfig;
+import com.akashic.redeemcode.server.RedeemServer;
+import com.akashic.redeemcode.server.RedeemService;
+import com.akashic.redeemcode.server.storage.RedeemCodeData;
+import com.akashic.redeemcode.server.storage.RedemptionEntry;
+import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
+
+import net.minecraft.command.CommandBase;
+import net.minecraft.command.ICommandSender;
+import net.minecraft.command.WrongUsageException;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.ChatComponentText;
+
+/** {@code /aredeem}: administração dos códigos. Nível de OP 3 (ou a permissão que o Crucible mapear). */
+public final class CommandRedeemAdmin extends CommandBase {
+
+    private static final List<String> SUBS = Arrays.asList("create", "delete", "list", "info", "enable", "disable",
+            "setuses", "setexpire", "addreward", "delreward", "rewards", "history", "reset", "open", "reload");
+
+    @Override
+    public String getCommandName() {
+        return "aredeem";
+    }
+
+    @Override
+    public List getCommandAliases() {
+        return Arrays.asList("akashicredeem", "codigoadmin");
+    }
+
+    @Override
+    public int getRequiredPermissionLevel() {
+        return 3;
+    }
+
+    @Override
+    public String getCommandUsage(ICommandSender sender) {
+        return "/aredeem <" + join(SUBS, "|") + ">";
+    }
+
+    @Override
+    public void processCommand(final ICommandSender sender, String[] args) {
+        if (args.length == 0) {
+            help(sender);
+            return;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        RedeemService service = RedeemServer.get().getService();
+        if ("reload".equals(sub)) {
+            RedeemServer.get().getConfig().reload();
+            send(sender, RedeemServer.get().getConfig().messageReloaded);
+            return;
+        }
+        if ("open".equals(sub)) {
+            need(args, 2, "/aredeem open <jogador>");
+            EntityPlayerMP target = getPlayer(sender, args[1]);
+            RedeemNetwork.sendTo(target, new PacketOpenScreen());
+            send(sender, "&aTela aberta para " + target.getCommandSenderName() + ".");
+            return;
+        }
+        if ("list".equals(sub)) {
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    List<String> out = new ArrayList<String>();
+                    List<RedeemCodeData> all = repo.list();
+                    out.add("&6Códigos (" + all.size() + "):");
+                    long now = System.currentTimeMillis();
+                    for (RedeemCodeData d : all) {
+                        out.add(" &e" + d.code + " &7" + state(d, now) + " &7usos " + d.uses + "/" + (d.maxUses < 0 ? "∞" : d.maxUses));
+                    }
+                    return out;
+                }
+            });
+            return;
+        }
+        if (SUBS.indexOf(sub) < 0) {
+            help(sender);
+            return;
+        }
+        need(args, 2, "/aredeem " + sub + " <código> ...");
+        final String code = CodeFormat.normalize(args[1]);
+        if (!CodeFormat.isValid(code)) {
+            throw new WrongUsageException("Código inválido. Use A-Z, 0-9, _ e -, até " + CodeFormat.MAX_LENGTH + " caracteres.");
+        }
+
+        if ("create".equals(sub)) {
+            final int maxUses = args.length > 2 ? parseUses(args[2]) : -1;
+            final long expires = args.length > 3 ? parseExpire(args[3]) : 0L;
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    boolean ok = repo.create(code, maxUses, expires, System.currentTimeMillis());
+                    return lines(ok ? "&aCódigo &e" + code + "&a criado. Adicione recompensas com /aredeem addreward " + code + " <recompensa>"
+                            : "&cO código " + code + " já existe.");
+                }
+            });
+        } else if ("delete".equals(sub)) {
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    return lines(repo.delete(code) ? "&aCódigo " + code + " apagado." : "&cCódigo não encontrado.");
+                }
+            });
+        } else if ("enable".equals(sub) || "disable".equals(sub)) {
+            final boolean enable = "enable".equals(sub);
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    return lines(repo.setEnabled(code, enable) ? "&aCódigo " + code + (enable ? " ativado." : " desativado.") : "&cCódigo não encontrado.");
+                }
+            });
+        } else if ("setuses".equals(sub)) {
+            need(args, 3, "/aredeem setuses <código> <máximo|-1>");
+            final int maxUses = parseUses(args[2]);
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    return lines(repo.setMaxUses(code, maxUses) ? "&aLimite atualizado." : "&cCódigo não encontrado.");
+                }
+            });
+        } else if ("setexpire".equals(sub)) {
+            need(args, 3, "/aredeem setexpire <código> <7d|12h|30m|never>");
+            final long expires = parseExpire(args[2]);
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    return lines(repo.setExpiresAt(code, expires) ? "&aValidade atualizada: " + date(expires) : "&cCódigo não encontrado.");
+                }
+            });
+        } else if ("addreward".equals(sub)) {
+            need(args, 3, "/aredeem addreward <código> <command:...|item:modid:nome:meta:qtd|message:...>");
+            final String reward = joinFrom(args, 2);
+            if (reward.indexOf(':') <= 0) {
+                throw new WrongUsageException("Recompensa precisa de tipo, ex.: command:eco give {player} 100");
+            }
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    RedeemCodeData d = repo.find(code);
+                    if (d == null) {
+                        return lines("&cCódigo não encontrado.");
+                    }
+                    List<String> list = new ArrayList<String>(d.rewards);
+                    list.add(reward);
+                    repo.setRewards(code, list);
+                    return lines("&aRecompensa #" + list.size() + " adicionada.");
+                }
+            });
+        } else if ("delreward".equals(sub)) {
+            need(args, 3, "/aredeem delreward <código> <número>");
+            final int index = parseIntBounded(sender, args[2], 1, 1000) - 1;
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    RedeemCodeData d = repo.find(code);
+                    if (d == null) {
+                        return lines("&cCódigo não encontrado.");
+                    }
+                    if (index >= d.rewards.size()) {
+                        return lines("&cNão existe recompensa #" + (index + 1) + ".");
+                    }
+                    List<String> list = new ArrayList<String>(d.rewards);
+                    String removed = list.remove(index);
+                    repo.setRewards(code, list);
+                    return lines("&aRemovida: &7" + removed);
+                }
+            });
+        } else if ("info".equals(sub) || "rewards".equals(sub)) {
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    RedeemCodeData d = repo.find(code);
+                    if (d == null) {
+                        return lines("&cCódigo não encontrado.");
+                    }
+                    List<String> out = new ArrayList<String>();
+                    out.add("&6Código &e" + d.code + " &7(" + state(d, System.currentTimeMillis()) + ")");
+                    out.add(" &7Usos: &f" + d.uses + "/" + (d.maxUses < 0 ? "∞" : d.maxUses));
+                    out.add(" &7Criado: &f" + date(d.createdAt) + " &7Expira: &f" + date(d.expiresAt));
+                    out.add(" &7Recompensas:");
+                    for (int i = 0; i < d.rewards.size(); i++) {
+                        out.add("  &e#" + (i + 1) + " &f" + d.rewards.get(i));
+                    }
+                    if (d.rewards.isEmpty()) {
+                        out.add("  &c(nenhuma)");
+                    }
+                    return out;
+                }
+            });
+        } else if ("history".equals(sub)) {
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    List<RedemptionEntry> list = repo.history(code, 15);
+                    List<String> out = new ArrayList<String>();
+                    out.add("&6Últimos resgates de &e" + code + "&6:");
+                    for (RedemptionEntry e : list) {
+                        out.add(" &f" + e.playerName + " &7" + date(e.redeemedAt) + " &8" + e.ip);
+                    }
+                    if (list.isEmpty()) {
+                        out.add(" &7(nenhum)");
+                    }
+                    return out;
+                }
+            });
+        } else if ("reset".equals(sub)) {
+            need(args, 3, "/aredeem reset <código> <jogador>");
+            final String name = args[2];
+            run(service, sender, new Job() {
+                @Override
+                public List<String> run(SqlRedeemRepository repo) throws Exception {
+                    return lines(repo.resetPlayer(code, name) ? "&a" + name + " pode resgatar " + code + " de novo." : "&cEsse jogador não resgatou esse código.");
+                }
+            });
+        }
+    }
+
+    @Override
+    public List addTabCompletionOptions(ICommandSender sender, String[] args) {
+        if (args.length == 1) {
+            return getListOfStringsMatchingLastWord(args, SUBS.toArray(new String[0]));
+        }
+        if (args.length == 2 && "open".equalsIgnoreCase(args[0])) {
+            return getListOfStringsMatchingLastWord(args, net.minecraft.server.MinecraftServer.getServer().getAllUsernames());
+        }
+        if (args.length == 3 && "addreward".equalsIgnoreCase(args[0])) {
+            return getListOfStringsMatchingLastWord(args, "command:", "player_command:", "item:", "message:", "broadcast:");
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ util
+
+    private interface Job {
+        List<String> run(SqlRedeemRepository repo) throws Exception;
+    }
+
+    private static void run(RedeemService service, final ICommandSender sender, final Job job) {
+        if (service == null) {
+            send(sender, "&cServiço de resgate indisponível.");
+            return;
+        }
+        service.async(new RedeemService.DbTask() {
+            @Override
+            public void run(SqlRedeemRepository repo) throws Exception {
+                final List<String> out = job.run(repo);
+                RedeemServer.get().runOnMainThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        for (String line : out) {
+                            send(sender, line);
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void failed(Exception e) {
+                send(sender, "&cErro de banco: " + e.getMessage());
+            }
+        });
+    }
+
+    private static void help(ICommandSender s) {
+        send(s, "&6AkashicRedeemCode &7- comandos:");
+        send(s, " &e/aredeem create <código> [usos|-1] [7d|12h|30m|never]");
+        send(s, " &e/aredeem addreward <código> <recompensa> &7| delreward <código> <nº>");
+        send(s, " &e/aredeem info|history|delete|enable|disable <código>");
+        send(s, " &e/aredeem setuses <código> <n> &7| setexpire <código> <tempo>");
+        send(s, " &e/aredeem reset <código> <jogador> &7| list | open <jogador> | reload");
+        send(s, " &7Recompensas: command:..., player_command:..., item:modid:nome:meta:qtd, message:..., broadcast:...");
+    }
+
+    private static void send(ICommandSender sender, String msg) {
+        sender.addChatMessage(new ChatComponentText(RedeemConfig.color(msg)));
+    }
+
+    private static List<String> lines(String... l) {
+        return Arrays.asList(l);
+    }
+
+    private static void need(String[] args, int n, String usage) {
+        if (args.length < n) {
+            throw new WrongUsageException(usage);
+        }
+    }
+
+    private static int parseUses(String s) {
+        try {
+            int v = Integer.parseInt(s);
+            return v < 0 ? -1 : v;
+        } catch (NumberFormatException e) {
+            throw new WrongUsageException("Número de usos inválido: " + s);
+        }
+    }
+
+    /** "never", "0" ou duração tipo 30m, 12h, 7d, 2w. */
+    static long parseExpire(String s) {
+        String v = s.toLowerCase(Locale.ROOT);
+        if ("never".equals(v) || "nunca".equals(v) || "0".equals(v)) {
+            return 0L;
+        }
+        if (v.length() < 2) {
+            throw new WrongUsageException("Validade inválida: " + s + " (use 30m, 12h, 7d, never)");
+        }
+        long n;
+        try {
+            n = Long.parseLong(v.substring(0, v.length() - 1));
+        } catch (NumberFormatException e) {
+            throw new WrongUsageException("Validade inválida: " + s);
+        }
+        long unit;
+        switch (v.charAt(v.length() - 1)) {
+            case 'm': unit = 60_000L; break;
+            case 'h': unit = 3_600_000L; break;
+            case 'd': unit = 86_400_000L; break;
+            case 'w': unit = 604_800_000L; break;
+            default: throw new WrongUsageException("Validade inválida: " + s + " (use m, h, d ou w)");
+        }
+        return System.currentTimeMillis() + n * unit;
+    }
+
+    private static String state(RedeemCodeData d, long now) {
+        if (!d.enabled) {
+            return "desativado";
+        }
+        if (d.isExpired(now)) {
+            return "expirado";
+        }
+        if (!d.hasUsesLeft()) {
+            return "esgotado";
+        }
+        return "ativo";
+    }
+
+    private static String date(long t) {
+        return t <= 0 ? "nunca" : new SimpleDateFormat("dd/MM/yyyy HH:mm").format(new Date(t));
+    }
+
+    private static String joinFrom(String[] a, int from) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < a.length; i++) {
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(a[i]);
+        }
+        return sb.toString();
+    }
+
+    private static String join(List<String> l, String sep) {
+        StringBuilder sb = new StringBuilder();
+        for (String s : l) {
+            if (sb.length() > 0) {
+                sb.append(sep);
+            }
+            sb.append(s);
+        }
+        return sb.toString();
+    }
+}
