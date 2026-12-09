@@ -1,5 +1,5 @@
 # AkashicRedeemCode - plugin do servidor
-# Depois de editar, use /aredeem reload.
+# Depois de editar, use /aredeem recarregar.
 
 banco:
   # sqlite (arquivo local) ou mysql (use mysql para compartilhar códigos entre servidores)

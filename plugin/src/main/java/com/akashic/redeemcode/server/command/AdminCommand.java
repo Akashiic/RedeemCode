@@ -4,8 +4,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
@@ -29,6 +31,37 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     private static final List<String> SUBS = Arrays.asList("create", "delete", "list", "info", "enable", "disable",
             "setuses", "setexpire", "addreward", "delreward", "rewards", "history", "reset", "open", "reload");
 
+    /** Subcomandos em português (o que aparece na ajuda e no Tab) → nome interno. */
+    private static final Map<String, String> PT = new LinkedHashMap<String, String>();
+
+    static {
+        PT.put("criar", "create");
+        PT.put("addrecompensa", "addreward");
+        PT.put("delrecompensa", "delreward");
+        PT.put("recompensas", "rewards");
+        PT.put("info", "info");
+        PT.put("listar", "list");
+        PT.put("ativar", "enable");
+        PT.put("desativar", "disable");
+        PT.put("usos", "setuses");
+        PT.put("validade", "setexpire");
+        PT.put("historico", "history");
+        PT.put("resetar", "reset");
+        PT.put("apagar", "delete");
+        PT.put("abrir", "open");
+        PT.put("recarregar", "reload");
+    }
+
+    /** Aceita o nome em português (ou o antigo em inglês) e devolve o nome interno. */
+    private static String canonical(String typed) {
+        String t = typed.toLowerCase(Locale.ROOT);
+        if ("histórico".equals(t)) {
+            t = "historico";
+        }
+        String mapped = PT.get(t);
+        return mapped != null ? mapped : t;
+    }
+
     private final AkashicRedeemPlugin plugin;
 
     public AdminCommand(AkashicRedeemPlugin plugin) {
@@ -50,7 +83,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             help(sender);
             return;
         }
-        String sub = args[0].toLowerCase(Locale.ROOT);
+        String sub = canonical(args[0]);
         RedeemService service = plugin.service();
         if ("reload".equals(sub)) {
             plugin.reloadSettings();
@@ -58,7 +91,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if ("open".equals(sub)) {
-            need(args, 2, "/aredeem open <jogador>");
+            need(args, 2, "/aredeem abrir <jogador>");
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) {
                 throw new UsageException("Jogador " + args[1] + " não está online.");
@@ -91,7 +124,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             help(sender);
             return;
         }
-        need(args, 2, "/aredeem " + sub + " <código> ...");
+        need(args, 2, "/aredeem " + args[0].toLowerCase(Locale.ROOT) + " <código> ...");
         final String code = CodeFormat.normalize(args[1]);
         if (!CodeFormat.isValid(code)) {
             throw new UsageException("Código inválido. Use A-Z, 0-9, _ e -, até " + CodeFormat.MAX_LENGTH + " caracteres.");
@@ -104,7 +137,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 @Override
                 public List<String> run(SqlRedeemRepository repo) throws Exception {
                     boolean ok = repo.create(code, maxUses, expires, System.currentTimeMillis());
-                    return lines(ok ? "&aCódigo &e" + code + "&a criado. Adicione recompensas com /aredeem addreward " + code + " <recompensa>"
+                    return lines(ok ? "&aCódigo &e" + code + "&a criado. Adicione recompensas com /aredeem addrecompensa " + code + " <recompensa>"
                             : "&cO código " + code + " já existe.");
                 }
             });
@@ -124,7 +157,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 }
             });
         } else if ("setuses".equals(sub)) {
-            need(args, 3, "/aredeem setuses <código> <máximo|-1>");
+            need(args, 3, "/aredeem usos <código> <máximo|-1>");
             final int maxUses = parseUses(args[2]);
             run(service, sender, new Job() {
                 @Override
@@ -133,7 +166,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 }
             });
         } else if ("setexpire".equals(sub)) {
-            need(args, 3, "/aredeem setexpire <código> <7d|12h|30m|never>");
+            need(args, 3, "/aredeem validade <código> <7d|12h|30m|nunca>");
             final long expires = parseExpire(args[2]);
             run(service, sender, new Job() {
                 @Override
@@ -142,7 +175,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 }
             });
         } else if ("addreward".equals(sub)) {
-            need(args, 3, "/aredeem addreward <código> <command:...|item:modid:nome:meta:qtd|message:...>");
+            need(args, 3, "/aredeem addrecompensa <código> <command:...|item:modid:nome:meta:qtd|message:...>");
             final String reward = joinFrom(args, 2);
             if (reward.indexOf(':') <= 0) {
                 throw new UsageException("Recompensa precisa de tipo, ex.: command:eco give {player} 100");
@@ -161,7 +194,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 }
             });
         } else if ("delreward".equals(sub)) {
-            need(args, 3, "/aredeem delreward <código> <número>");
+            need(args, 3, "/aredeem delrecompensa <código> <número>");
             final int index = parseIndex(args[2]) - 1;
             run(service, sender, new Job() {
                 @Override
@@ -218,7 +251,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
                 }
             });
         } else if ("reset".equals(sub)) {
-            need(args, 3, "/aredeem reset <código> <jogador>");
+            need(args, 3, "/aredeem resetar <código> <jogador>");
             final String name = args[2];
             run(service, sender, new Job() {
                 @Override
@@ -233,14 +266,14 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> out = new ArrayList<String>();
         if (args.length == 1) {
-            StringUtil.copyPartialMatches(args[0], SUBS, out);
-        } else if (args.length == 2 && "open".equalsIgnoreCase(args[0])) {
+            StringUtil.copyPartialMatches(args[0], PT.keySet(), out);
+        } else if (args.length == 2 && "open".equals(canonical(args[0]))) {
             List<String> names = new ArrayList<String>();
             for (Player p : Bukkit.getOnlinePlayers()) {
                 names.add(p.getName());
             }
             StringUtil.copyPartialMatches(args[1], names, out);
-        } else if (args.length == 3 && "addreward".equalsIgnoreCase(args[0])) {
+        } else if (args.length == 3 && "addreward".equals(canonical(args[0]))) {
             StringUtil.copyPartialMatches(args[2], Arrays.asList("command:", "player_command:", "item:", "message:", "broadcast:"), out);
         }
         return out;
@@ -280,11 +313,11 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     private static void help(CommandSender s) {
         send(s, "&6AkashicRedeemCode &7- comandos:");
-        send(s, " &e/aredeem create <código> [usos|-1] [7d|12h|30m|never]");
-        send(s, " &e/aredeem addreward <código> <recompensa> &7| delreward <código> <nº>");
-        send(s, " &e/aredeem info|history|delete|enable|disable <código>");
-        send(s, " &e/aredeem setuses <código> <n> &7| setexpire <código> <tempo>");
-        send(s, " &e/aredeem reset <código> <jogador> &7| list | open <jogador> | reload");
+        send(s, " &e/aredeem criar <código> [usos|-1] [7d|12h|30m|nunca]");
+        send(s, " &e/aredeem addrecompensa <código> <recompensa> &7| delrecompensa <código> <nº>");
+        send(s, " &e/aredeem info|recompensas|historico|apagar|ativar|desativar <código>");
+        send(s, " &e/aredeem usos <código> <n|-1> &7| validade <código> <tempo|nunca>");
+        send(s, " &e/aredeem resetar <código> <jogador> &7| listar | abrir <jogador> | recarregar");
         send(s, " &7Recompensas: command:..., player_command:..., item:modid:nome:meta:qtd, message:..., broadcast:...");
     }
 
@@ -330,7 +363,7 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             return 0L;
         }
         if (v.length() < 2) {
-            throw new UsageException("Validade inválida: " + s + " (use 30m, 12h, 7d, never)");
+            throw new UsageException("Validade inválida: " + s + " (use 30m, 12h, 7d, nunca)");
         }
         long n;
         try {

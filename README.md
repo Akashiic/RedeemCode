@@ -33,21 +33,23 @@ Jogadores sem o mod no cliente ainda conseguem entrar e resgatar com `/resgatar 
 
 Permissões: `akashicredeemcode.use` (todos) e `akashicredeemcode.admin` (OP por padrão).
 
+`/aredeem` também responde por `/akashicredeem`.
+
 | Comando | O que faz |
 |---|---|
-| `/aredeem create <código> [usos\|-1] [7d\|12h\|30m\|never]` | Cria um código |
-| `/aredeem addreward <código> <recompensa>` | Adiciona uma recompensa |
-| `/aredeem delreward <código> <nº>` | Remove a recompensa pelo número |
+| `/aredeem criar <código> [usos\|-1] [7d\|12h\|30m\|nunca]` | Cria um código |
+| `/aredeem addrecompensa <código> <recompensa>` | Adiciona uma recompensa |
+| `/aredeem delrecompensa <código> <nº>` | Remove a recompensa pelo número |
 | `/aredeem info <código>` | Mostra usos, validade e recompensas |
-| `/aredeem list` | Lista todos os códigos |
-| `/aredeem enable\|disable <código>` | Liga/desliga |
-| `/aredeem setuses <código> <n\|-1>` | Muda o limite de usos |
-| `/aredeem setexpire <código> <tempo\|never>` | Muda a validade |
-| `/aredeem history <código>` | Últimos resgates (jogador, data, IP) |
-| `/aredeem reset <código> <jogador>` | Deixa o jogador resgatar de novo |
-| `/aredeem delete <código>` | Apaga o código |
-| `/aredeem open <jogador>` | Abre a tela para um jogador |
-| `/aredeem reload` | Recarrega a configuração |
+| `/aredeem listar` | Lista todos os códigos |
+| `/aredeem ativar\|desativar <código>` | Liga/desliga |
+| `/aredeem usos <código> <n\|-1>` | Muda o limite de usos |
+| `/aredeem validade <código> <tempo\|nunca>` | Muda a validade |
+| `/aredeem historico <código>` | Últimos resgates (jogador, data, IP) |
+| `/aredeem resetar <código> <jogador>` | Deixa o jogador resgatar de novo |
+| `/aredeem apagar <código>` | Apaga o código |
+| `/aredeem abrir <jogador>` | Abre a tela para um jogador |
+| `/aredeem recarregar` | Recarrega a configuração |
 
 ### Formatos de recompensa
 
@@ -81,7 +83,7 @@ Itens que não cabem no inventário caem no chão (o jogador é avisado). Se o j
 - `limite`: `errosMaximos`, `janelaErrosSegundos`, `bloqueioSegundos`, `intervaloMinimoMs`.
 - `mensagens`: todas as mensagens, com `&` para cores.
 
-`/aredeem reload` relê o arquivo.
+`/aredeem recarregar` relê o arquivo.
 
 Cliente: `config/akashicredeemcode-client.cfg`
 
@@ -130,7 +132,7 @@ src/      com.akashic.redeemcode            mod Forge (cliente)
 |---|---|---|
 | `HELLO` | cliente → servidor | versão; enviado ao entrar no mundo |
 | `WELCOME` | servidor → cliente | versão; libera a tela |
-| `OPEN` | servidor → cliente | abre a tela (`/resgatar`, `/aredeem open`) |
+| `OPEN` | servidor → cliente | abre a tela (`/resgatar`, `/aredeem abrir`) |
 | `REDEEM` | cliente → servidor | código |
 | `RESULT` | servidor → cliente | status e mensagem formatada |
 
