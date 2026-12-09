@@ -3,12 +3,15 @@ package com.akashic.redeemcode.server;
 import java.net.InetSocketAddress;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -39,6 +42,13 @@ public final class RedeemService {
     private final Set<UUID> inFlight = new HashSet<UUID>();
     private ExecutorService db;
     private volatile boolean available;
+    /**
+     * Recompensas já gravadas no banco (resgate confirmado ou pendência retirada) que ainda não foram entregues
+     * na thread principal. Se o servidor desligar nesse meio-tempo, a tarefa agendada nunca roda; no
+     * {@link #stop()} tudo o que sobrou aqui volta para a fila de pendentes, em vez de sumir.
+     */
+    private final Map<Long, Undelivered> undelivered = new ConcurrentHashMap<Long, Undelivered>();
+    private final AtomicLong undeliveredIds = new AtomicLong();
 
     public RedeemService(AkashicRedeemPlugin plugin, RedeemConfig config, SqlRedeemRepository repository, ClientBridge bridge) {
         this.plugin = plugin;
@@ -76,13 +86,45 @@ public final class RedeemService {
             return;
         }
         db.shutdown();
+        boolean finished = false;
         try {
-            db.awaitTermination(10, TimeUnit.SECONDS);
+            finished = db.awaitTermination(10, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+        if (finished) {
+            // A thread do banco terminou: dá para usar o repositório daqui com segurança.
+            flushUndelivered();
+        } else if (!undelivered.isEmpty()) {
+            plugin.getLogger().severe("O banco não terminou a tempo; " + undelivered.size()
+                    + " entrega(s) de recompensa podem não ter sido salvas. Veja o histórico dos códigos.");
+        }
         repository.close();
         available = false;
+    }
+
+    private void flushUndelivered() {
+        for (Undelivered u : undelivered.values()) {
+            try {
+                repository.addPending(u.uuid, u.code, u.rewards, System.currentTimeMillis());
+                plugin.getLogger().info("Recompensas de " + u.code + " guardadas para a próxima entrada de " + u.uuid + ".");
+            } catch (Exception e) {
+                plugin.warn("Não foi possível guardar as recompensas de " + u.code + " para " + u.uuid, e);
+            }
+        }
+        undelivered.clear();
+    }
+
+    /** Registra recompensas que já saíram do banco e precisam chegar ao jogador. */
+    private long hold(String uuid, String code, List<String> rewards) {
+        long key = undeliveredIds.incrementAndGet();
+        undelivered.put(key, new Undelivered(uuid, code, rewards));
+        return key;
+    }
+
+    /** @return true se esta chamada ficou com a entrega (ninguém mais vai entregar nem salvar). */
+    private boolean claim(long key) {
+        return undelivered.remove(key) != null;
     }
 
     /** Executa uma tarefa de banco na thread dedicada; erros voltam para a thread principal. */
@@ -147,10 +189,14 @@ public final class RedeemService {
             @Override
             public void run(SqlRedeemRepository repo) throws Exception {
                 final RedeemOutcome outcome = repo.redeem(code, uuid, name, ip, now, where);
+                final long key = outcome.status.isSuccess() ? hold(uuid, code, outcome.rewards) : 0L;
                 plugin.sync(new Runnable() {
                     @Override
                     public void run() {
                         inFlight.remove(id);
+                        if (key != 0L && !claim(key)) {
+                            return; // já foi salvo como pendente no desligamento
+                        }
                         finish(id, code, outcome);
                     }
                 });
@@ -222,9 +268,13 @@ public final class RedeemService {
                 if (list.isEmpty()) {
                     return;
                 }
+                final long key = hold(uuid, "PENDING", list);
                 plugin.sync(new Runnable() {
                     @Override
                     public void run() {
+                        if (!claim(key)) {
+                            return;
+                        }
                         Player online = Bukkit.getPlayer(id);
                         if (online == null) {
                             // Saiu de novo: devolve para a fila.
@@ -256,7 +306,7 @@ public final class RedeemService {
     }
 
     public void forget(UUID id) {
-        rateLimiter.forget(id);
+        rateLimiter.forget(id, config, System.currentTimeMillis());
     }
 
     // ------------------------------------------------------------------ util
@@ -315,6 +365,18 @@ public final class RedeemService {
             return addr == null || addr.getAddress() == null ? "?" : addr.getAddress().getHostAddress();
         } catch (Exception e) {
             return "?";
+        }
+    }
+
+    private static final class Undelivered {
+        final String uuid;
+        final String code;
+        final List<String> rewards;
+
+        Undelivered(String uuid, String code, List<String> rewards) {
+            this.uuid = uuid;
+            this.code = code;
+            this.rewards = rewards;
         }
     }
 

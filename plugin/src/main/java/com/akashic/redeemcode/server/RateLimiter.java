@@ -1,6 +1,7 @@
 package com.akashic.redeemcode.server;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 
@@ -15,6 +16,7 @@ public final class RateLimiter {
     }
 
     private final Map<UUID, State> states = new HashMap<UUID, State>();
+    private int forgets;
 
     /** @return segundos restantes de bloqueio, ou 0 se pode tentar. Também respeita o intervalo mínimo. */
     public long check(UUID id, RedeemConfig cfg, long now) {
@@ -56,12 +58,39 @@ public final class RateLimiter {
         }
     }
 
-    public void forget(UUID id) {
+    /**
+     * Jogador saiu. O estado só é descartado quando não guarda mais nada útil: sem bloqueio ativo e sem erros
+     * dentro da janela. Antes, sair e entrar zerava a contagem e permitia chutar códigos sem limite.
+     */
+    public void forget(UUID id, RedeemConfig cfg, long now) {
         State s = states.get(id);
-        // Mantém o bloqueio ativo mesmo se o jogador sair e voltar.
-        if (s != null && s.blockedUntil <= System.currentTimeMillis()) {
+        if (s != null && isStale(s, cfg, now)) {
             states.remove(id);
         }
+        // Limpeza ocasional de quem saiu com erros recentes e não voltou.
+        if (++forgets % 64 == 0) {
+            prune(cfg, now);
+        }
+    }
+
+    /** Remove estados que já expiraram. */
+    public void prune(RedeemConfig cfg, long now) {
+        for (Iterator<State> it = states.values().iterator(); it.hasNext(); ) {
+            if (isStale(it.next(), cfg, now)) {
+                it.remove();
+            }
+        }
+    }
+
+    int size() {
+        return states.size();
+    }
+
+    private static boolean isStale(State s, RedeemConfig cfg, long now) {
+        boolean blocked = s.blockedUntil > now;
+        boolean recentFailures = s.failures > 0 && now - s.windowStart <= cfg.failureWindowSeconds * 1000L;
+        boolean recentAttempt = now - s.lastAttempt < cfg.requestIntervalMillis;
+        return !blocked && !recentFailures && !recentAttempt;
     }
 
     private State state(UUID id) {

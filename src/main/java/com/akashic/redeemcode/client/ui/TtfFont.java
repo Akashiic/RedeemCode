@@ -31,6 +31,11 @@ public final class TtfFont {
     /** Pixels reais por pixel do canvas. Atualizado pela tela a cada frame. */
     private static float density = 1f;
     private static final Map<String, TtfFont> CACHE = new HashMap<String, TtfFont>();
+    /**
+     * Fonte original de cada arquivo, lida uma vez. {@code Font.createFont(InputStream)} grava um arquivo
+     * temporário a cada chamada; refazer o atlas a cada mudança de janela enchia a pasta temp.
+     */
+    private static final Map<ResourceLocation, Font> BASE = new HashMap<ResourceLocation, Font>();
 
     private final ResourceLocation file;
     private final float size;
@@ -148,13 +153,17 @@ public final class TtfFont {
     }
 
     private void bake() throws Exception {
-        Font font;
-        InputStream in = Minecraft.getMinecraft().getResourceManager().getResource(file).getInputStream();
-        try {
-            font = Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(Math.max(6f, size * density));
-        } finally {
-            in.close();
+        Font base = BASE.get(file);
+        if (base == null) {
+            InputStream in = Minecraft.getMinecraft().getResourceManager().getResource(file).getInputStream();
+            try {
+                base = Font.createFont(Font.TRUETYPE_FONT, in);
+            } finally {
+                in.close();
+            }
+            BASE.put(file, base);
         }
+        Font font = base.deriveFont(Math.max(6f, size * density));
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         Graphics2D pg = probe.createGraphics();
         pg.setFont(font);

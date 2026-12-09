@@ -120,6 +120,8 @@ public final class SqlRedeemRepository {
     private void createTables() throws SQLException {
         String autoId = mysql ? "INT NOT NULL AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT";
         String engine = mysql ? " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" : "";
+        // TEXT do MySQL para em 64 KB: um baú cheio de itens com NBT de mod passa disso e seria cortado.
+        String bigText = mysql ? "MEDIUMTEXT" : "TEXT";
         Statement st = connection().createStatement();
         try {
             st.executeUpdate("CREATE TABLE IF NOT EXISTS " + codes + " ("
@@ -129,7 +131,7 @@ public final class SqlRedeemRepository {
                     + "uses INT NOT NULL DEFAULT 0,"
                     + "created_at BIGINT NOT NULL,"
                     + "expires_at BIGINT NOT NULL DEFAULT 0,"
-                    + "rewards TEXT NOT NULL,"
+                    + "rewards " + bigText + " NOT NULL,"
                     + "worlds TEXT)" + engine);
             st.executeUpdate("CREATE TABLE IF NOT EXISTS " + redemptions + " ("
                     + "id " + autoId + ","
@@ -143,7 +145,7 @@ public final class SqlRedeemRepository {
                     + "id " + autoId + ","
                     + "player_uuid VARCHAR(36) NOT NULL,"
                     + "code VARCHAR(32) NOT NULL,"
-                    + "reward TEXT NOT NULL,"
+                    + "reward " + bigText + " NOT NULL,"
                     + "created_at BIGINT NOT NULL)" + engine);
         } finally {
             st.close();
@@ -151,8 +153,9 @@ public final class SqlRedeemRepository {
         migrate();
     }
 
-    /** Bancos da 1.1/1.2 não têm a coluna de mundos. */
+    /** Atualiza bancos criados por versões anteriores. */
     private void migrate() throws SQLException {
+        // 1.1/1.2 não têm a coluna de mundos.
         Statement st = connection().createStatement();
         try {
             st.executeQuery("SELECT worlds FROM " + codes + " WHERE 1 = 0").close();
@@ -160,6 +163,59 @@ public final class SqlRedeemRepository {
             st.executeUpdate("ALTER TABLE " + codes + " ADD COLUMN worlds TEXT");
         } finally {
             st.close();
+        }
+        // Até a 1.2 as recompensas eram TEXT (64 KB) no MySQL.
+        if (mysql) {
+            widenToMediumText(codes, "rewards");
+            widenToMediumText(pending, "reward");
+        }
+        // Índice para a busca de pendências a cada entrada de jogador.
+        String index = pending + "_player";
+        Statement ix = connection().createStatement();
+        try {
+            if (mysql) {
+                if (!hasIndex(pending, index)) {
+                    ix.executeUpdate("CREATE INDEX " + index + " ON " + pending + " (player_uuid)");
+                }
+            } else {
+                ix.executeUpdate("CREATE INDEX IF NOT EXISTS " + index + " ON " + pending + " (player_uuid)");
+            }
+        } finally {
+            ix.close();
+        }
+    }
+
+    private void widenToMediumText(String table, String column) throws SQLException {
+        String type = null;
+        ResultSet rs = connection().getMetaData().getColumns(connection().getCatalog(), null, table, column);
+        try {
+            if (rs.next()) {
+                type = rs.getString("TYPE_NAME");
+            }
+        } finally {
+            rs.close();
+        }
+        if (type != null && "TEXT".equalsIgnoreCase(type.trim())) {
+            Statement st = connection().createStatement();
+            try {
+                st.executeUpdate("ALTER TABLE " + table + " MODIFY " + column + " MEDIUMTEXT NOT NULL");
+            } finally {
+                st.close();
+            }
+        }
+    }
+
+    private boolean hasIndex(String table, String index) throws SQLException {
+        ResultSet rs = connection().getMetaData().getIndexInfo(connection().getCatalog(), null, table, false, false);
+        try {
+            while (rs.next()) {
+                if (index.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            rs.close();
         }
     }
 
