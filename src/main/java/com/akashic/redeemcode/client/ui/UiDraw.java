@@ -7,7 +7,14 @@ import org.lwjgl.opengl.GL11;
 /** Primitivas de desenho com coordenadas em float (sem arredondar para o pixel da GUI). */
 public final class UiDraw {
 
+    /** Quando ligado, os quads somam luz (blend aditivo) em vez de cobrir. */
+    private static boolean additive;
+
     private UiDraw() {
+    }
+
+    public static void setAdditive(boolean value) {
+        additive = value;
     }
 
     public static void texture(ResourceLocation tex, float x, float y, float w, float h, float alpha) {
@@ -25,7 +32,7 @@ public final class UiDraw {
                             float r, float g, float b, float a) {
         GL11.glEnable(GL11.GL_TEXTURE_2D);
         GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, additive ? GL11.GL_ONE : GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glDisable(GL11.GL_ALPHA_TEST);
         GL11.glColor4f(r, g, b, a);
         Tessellator t = Tessellator.instance;
