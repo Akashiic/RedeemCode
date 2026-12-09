@@ -1,0 +1,56 @@
+# AkashicRedeemCode - plugin do servidor
+# Depois de editar, use /aredeem recarregar.
+
+banco:
+  # sqlite (arquivo local) ou mysql (use mysql para compartilhar códigos entre servidores)
+  tipo: sqlite
+  # Arquivo SQLite, relativo a plugins/AkashicRedeemCode/
+  arquivoSqlite: codigos.db
+  prefixoTabelas: arc_
+  mysql:
+    host: localhost
+    porta: 3306
+    database: minecraft
+    usuario: root
+    senha: ''
+    parametros: useSSL=false&characterEncoding=utf8
+
+limite:
+  # Erros seguidos permitidos dentro da janela antes do bloqueio
+  errosMaximos: 5
+  janelaErrosSegundos: 60
+  # Tempo de bloqueio depois de estourar o limite
+  bloqueioSegundos: 120
+  # Intervalo mínimo entre duas tentativas do mesmo jogador
+  intervaloMinimoMs: 750
+
+# Grupos de mundo para a whitelist dos códigos (/aredeem mundos <código> grupo:skyblock).
+# Grupos do MirrorProgress também são aceitos quando o plugin está instalado.
+gruposDeMundo:
+  skyblock:
+    - hoshieky_ilhas
+  # survival:
+  #   - world
+  #   - world_nether
+
+# Use & para cores. {code} = código, {seconds} = segundos restantes, {worlds} = mundos permitidos.
+mensagens:
+  prefixo: '&6&lRESGATE &8│ &7'
+  # Sucesso em cartão centralizado (true) ou numa linha só (false)
+  cartaoDeSucesso: true
+  recarregado: '&aConfiguração recarregada.'
+  inventarioCheio: '&eSeu inventário estava cheio. Alguns itens foram jogados no chão.'
+  pendentesEntregues: '&aVocê recebeu recompensas pendentes de códigos resgatados.'
+  uso: '&7Use &f/resgatar &e<código>'
+  usoDica: '&8Com o mod AkashicRedeemCode, &7/resgatar &8abre a tela.'
+  semPermissao: '&cVocê não tem permissão para isso.'
+  sucesso: '&aCódigo resgatado com sucesso!'
+  codigoInvalido: '&cCódigo inválido.'
+  desativado: '&cEsse código está desativado.'
+  expirado: '&cEsse código expirou.'
+  semUsos: '&cEsse código não tem mais usos disponíveis.'
+  jaResgatado: '&cVocê já resgatou esse código.'
+  muitasTentativas: '&cMuitas tentativas. Aguarde {seconds}s.'
+  ocupado: '&eAguarde, seu resgate anterior ainda está sendo processado.'
+  erro: '&cErro interno ao resgatar. Avise a equipe.'
+  mundoErrado: '&cEsse código só pode ser resgatado em: &f{worlds}&c.'

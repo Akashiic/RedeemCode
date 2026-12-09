@@ -5,6 +5,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 
+import com.akashic.redeemcode.client.ClientNetwork;
 import com.akashic.redeemcode.client.audio.UiSounds;
 import com.akashic.redeemcode.client.fx.Ease;
 import com.akashic.redeemcode.client.fx.FxSettings;
@@ -16,8 +17,6 @@ import com.akashic.redeemcode.client.ui.UiAssets;
 import com.akashic.redeemcode.client.ui.UiDraw;
 import com.akashic.redeemcode.common.CodeFormat;
 import com.akashic.redeemcode.common.RedeemStatus;
-import com.akashic.redeemcode.common.network.PacketRedeemRequest;
-import com.akashic.redeemcode.common.network.RedeemNetwork;
 
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.Tessellator;
@@ -991,6 +990,10 @@ public final class GuiRedeemCode extends GuiScreen {
             showResult(null, State.ERROR, "Digite um código.");
             return;
         }
+        if (!demo && !ClientNetwork.isServerReady()) {
+            showResult(null, State.ERROR, "Este servidor não tem o sistema de resgate.");
+            return;
+        }
         long now = System.currentTimeMillis();
         state = State.LOADING;
         stateAt = requestAt = submitAt = now;
@@ -998,7 +1001,7 @@ public final class GuiRedeemCode extends GuiScreen {
         UiSounds.play("ui.redeem_submit", 0.65f, 1f, 0.02f);
         chargeLoop = UiSounds.loop("ui.charge_loop", 0.32f, 0.35f);
         if (!demo) {
-            RedeemNetwork.channel.sendToServer(new PacketRedeemRequest(normalized));
+            ClientNetwork.sendRedeem(normalized);
         }
     }
 

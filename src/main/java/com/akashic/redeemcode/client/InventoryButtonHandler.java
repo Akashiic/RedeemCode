@@ -16,7 +16,7 @@ public final class InventoryButtonHandler {
 
     @SubscribeEvent
     public void onInit(GuiScreenEvent.InitGuiEvent.Post event) {
-        if (event.gui instanceof GuiInventory) {
+        if (event.gui instanceof GuiInventory && ClientNetwork.isServerReady()) {
             int x = (event.gui.width + 176) / 2 - 20;
             int y = (event.gui.height - 166) / 2 - 22;
             event.buttonList.add(new StarButton(BUTTON_ID, x, y));
