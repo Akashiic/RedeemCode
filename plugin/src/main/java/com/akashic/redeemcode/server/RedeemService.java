@@ -1,7 +1,6 @@
 package com.akashic.redeemcode.server;
 
 import java.net.InetSocketAddress;
-import java.net.SocketAddress;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,18 +10,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 
-import com.akashic.redeemcode.AkashicRedeemCode;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+
 import com.akashic.redeemcode.common.CodeFormat;
 import com.akashic.redeemcode.common.RedeemStatus;
-import com.akashic.redeemcode.common.network.PacketRedeemResult;
-import com.akashic.redeemcode.common.network.RedeemNetwork;
 import com.akashic.redeemcode.server.reward.RewardExecutor;
 import com.akashic.redeemcode.server.storage.RedeemOutcome;
 import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
-
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.ChatComponentText;
 
 /**
  * Regras do resgate.
@@ -32,22 +27,23 @@ import net.minecraft.util.ChatComponentText;
  */
 public final class RedeemService {
 
+    private final AkashicRedeemPlugin plugin;
     private final RedeemConfig config;
     private final SqlRedeemRepository repository;
+    private final ClientBridge bridge;
     private final RateLimiter rateLimiter = new RateLimiter();
-    private final RewardExecutor rewards = new RewardExecutor();
+    private final RewardExecutor rewards;
     /** Jogadores com resgate em andamento (só acessado na thread principal). */
     private final Set<UUID> inFlight = new HashSet<UUID>();
     private ExecutorService db;
     private volatile boolean available;
 
-    public RedeemService(RedeemConfig config, SqlRedeemRepository repository) {
+    public RedeemService(AkashicRedeemPlugin plugin, RedeemConfig config, SqlRedeemRepository repository, ClientBridge bridge) {
+        this.plugin = plugin;
         this.config = config;
         this.repository = repository;
-    }
-
-    public SqlRedeemRepository repository() {
-        return repository;
+        this.bridge = bridge;
+        this.rewards = new RewardExecutor(plugin);
     }
 
     public void start() {
@@ -65,9 +61,9 @@ public final class RedeemService {
                 try {
                     repository.open();
                     available = true;
-                    AkashicRedeemCode.LOG.info("Banco {} conectado.", repository.describe());
+                    plugin.getLogger().info("Banco " + repository.describe() + " conectado.");
                 } catch (Exception e) {
-                    AkashicRedeemCode.LOG.error("Não foi possível abrir o banco do AkashicRedeemCode. Resgates ficam desativados.", e);
+                    plugin.warn("Não foi possível abrir o banco. Resgates ficam desativados até corrigir o config.yml.", e);
                 }
             }
         });
@@ -87,7 +83,7 @@ public final class RedeemService {
         available = false;
     }
 
-    /** Executa uma tarefa de banco na thread dedicada; o retorno volta para a thread principal. */
+    /** Executa uma tarefa de banco na thread dedicada; erros voltam para a thread principal. */
     public void async(final DbTask task) {
         if (db == null || db.isShutdown()) {
             return;
@@ -98,8 +94,8 @@ public final class RedeemService {
                 try {
                     task.run(repository);
                 } catch (final Exception e) {
-                    AkashicRedeemCode.LOG.error("Erro de banco no AkashicRedeemCode", e);
-                    RedeemServer.get().runOnMainThread(new Runnable() {
+                    plugin.warn("Erro de banco", e);
+                    plugin.sync(new Runnable() {
                         @Override
                         public void run() {
                             task.failed(e);
@@ -112,8 +108,9 @@ public final class RedeemService {
 
     // ------------------------------------------------------------------ resgate
 
-    public void redeem(final EntityPlayerMP player, String rawCode) {
-        final UUID id = player.getUniqueID();
+    /** Chamar na thread principal. */
+    public void redeem(final Player player, String rawCode) {
+        final UUID id = player.getUniqueId();
         final long now = System.currentTimeMillis();
 
         long wait = rateLimiter.check(id, config, now);
@@ -140,13 +137,13 @@ public final class RedeemService {
 
         inFlight.add(id);
         final String uuid = id.toString();
-        final String name = player.getCommandSenderName();
+        final String name = player.getName();
         final String ip = ipOf(player);
         async(new DbTask() {
             @Override
             public void run(SqlRedeemRepository repo) throws Exception {
                 final RedeemOutcome outcome = repo.redeem(code, uuid, name, ip, now);
-                RedeemServer.get().runOnMainThread(new Runnable() {
+                plugin.sync(new Runnable() {
                     @Override
                     public void run() {
                         inFlight.remove(id);
@@ -158,7 +155,7 @@ public final class RedeemService {
             @Override
             public void failed(Exception e) {
                 inFlight.remove(id);
-                EntityPlayerMP online = findOnline(id);
+                Player online = Bukkit.getPlayer(id);
                 if (online != null) {
                     reply(online, RedeemStatus.ERROR, code, 0);
                 }
@@ -167,7 +164,7 @@ public final class RedeemService {
     }
 
     private void finish(UUID id, final String code, final RedeemOutcome outcome) {
-        final EntityPlayerMP player = findOnline(id);
+        final Player player = Bukkit.getPlayer(id);
         if (!outcome.status.isSuccess()) {
             rateLimiter.recordFailure(id, config, System.currentTimeMillis());
             if (player != null) {
@@ -176,7 +173,7 @@ public final class RedeemService {
             return;
         }
         rateLimiter.recordSuccess(id);
-        AkashicRedeemCode.LOG.info("Código {} resgatado por {}", code, player != null ? player.getCommandSenderName() : id);
+        plugin.getLogger().info("Código " + code + " resgatado por " + (player != null ? player.getName() : id));
         if (player == null) {
             // Saiu entre o pedido e a resposta: guarda para o próximo login.
             final String uuid = id.toString();
@@ -199,11 +196,11 @@ public final class RedeemService {
         }
     }
 
-    public void deliverPending(final EntityPlayerMP player) {
+    public void deliverPending(Player player) {
         if (!available) {
             return;
         }
-        final UUID id = player.getUniqueID();
+        final UUID id = player.getUniqueId();
         final String uuid = id.toString();
         async(new DbTask() {
             @Override
@@ -212,10 +209,10 @@ public final class RedeemService {
                 if (list.isEmpty()) {
                     return;
                 }
-                RedeemServer.get().runOnMainThread(new Runnable() {
+                plugin.sync(new Runnable() {
                     @Override
                     public void run() {
-                        EntityPlayerMP online = findOnline(id);
+                        Player online = Bukkit.getPlayer(id);
                         if (online == null) {
                             // Saiu de novo: devolve para a fila.
                             async(new DbTask() {
@@ -251,40 +248,23 @@ public final class RedeemService {
 
     // ------------------------------------------------------------------ util
 
-    private void reply(EntityPlayerMP player, RedeemStatus status, String code, long seconds) {
+    private void reply(Player player, RedeemStatus status, String code, long seconds) {
         String text = RedeemConfig.color(config.message(status)
                 .replace("{code}", code == null ? "" : code)
                 .replace("{seconds}", String.valueOf(seconds)));
         // Jogador com o mod recebe na tela; o chat garante o retorno para quem usou o comando.
-        RedeemNetwork.sendTo(player, new PacketRedeemResult(status, text));
-        player.addChatMessage(new ChatComponentText(RedeemConfig.color(config.chatPrefix) + text));
+        bridge.sendResult(player, status, text);
+        player.sendMessage(RedeemConfig.color(config.chatPrefix) + text);
     }
 
-    public void chat(EntityPlayerMP player, String message) {
-        player.addChatMessage(new ChatComponentText(RedeemConfig.color(config.chatPrefix + message)));
+    public void chat(Player player, String message) {
+        player.sendMessage(RedeemConfig.color(config.chatPrefix + message));
     }
 
-    public static EntityPlayerMP findOnline(UUID id) {
-        MinecraftServer server = MinecraftServer.getServer();
-        if (server == null) {
-            return null;
-        }
-        for (Object o : server.getConfigurationManager().playerEntityList) {
-            EntityPlayerMP p = (EntityPlayerMP) o;
-            if (p.getUniqueID().equals(id)) {
-                return p;
-            }
-        }
-        return null;
-    }
-
-    private static String ipOf(EntityPlayerMP player) {
+    private static String ipOf(Player player) {
         try {
-            SocketAddress addr = player.playerNetServerHandler.netManager.getSocketAddress();
-            if (addr instanceof InetSocketAddress) {
-                return ((InetSocketAddress) addr).getAddress().getHostAddress();
-            }
-            return String.valueOf(addr);
+            InetSocketAddress addr = player.getAddress();
+            return addr == null || addr.getAddress() == null ? "?" : addr.getAddress().getHostAddress();
         } catch (Exception e) {
             return "?";
         }
@@ -297,5 +277,4 @@ public final class RedeemService {
         /** Chamado na thread principal se {@link #run} lançar exceção. */
         void failed(Exception e);
     }
-
 }

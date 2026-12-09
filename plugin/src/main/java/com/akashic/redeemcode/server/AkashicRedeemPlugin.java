@@ -1,0 +1,95 @@
+package com.akashic.redeemcode.server;
+
+import java.util.logging.Level;
+
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import com.akashic.redeemcode.common.RedeemProtocol;
+import com.akashic.redeemcode.server.command.AdminCommand;
+import com.akashic.redeemcode.server.command.RedeemCommand;
+import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
+
+/**
+ * Plugin Bukkit do AkashicRedeemCode (Crucible 1.7.10).
+ * <p>
+ * Guarda os códigos, aplica as regras e entrega as recompensas. Conversa com o mod do cliente pelo canal
+ * {@value RedeemProtocol#CHANNEL}; quem não tem o mod usa {@code /resgatar <código>} no chat.
+ */
+public final class AkashicRedeemPlugin extends JavaPlugin {
+
+    private static AkashicRedeemPlugin instance;
+
+    private final RedeemConfig settings = new RedeemConfig();
+    private RedeemService service;
+    private ClientBridge bridge;
+
+    public static AkashicRedeemPlugin get() {
+        return instance;
+    }
+
+    @Override
+    public void onEnable() {
+        instance = this;
+        saveDefaultConfig();
+        reloadSettings();
+
+        bridge = new ClientBridge(this);
+        SqlRedeemRepository repository = new SqlRedeemRepository(settings, getDataFolder());
+        service = new RedeemService(this, settings, repository, bridge);
+        service.start();
+        bridge.attach(service);
+
+        getServer().getMessenger().registerOutgoingPluginChannel(this, RedeemProtocol.CHANNEL);
+        getServer().getMessenger().registerIncomingPluginChannel(this, RedeemProtocol.CHANNEL, bridge);
+        getServer().getPluginManager().registerEvents(bridge, this);
+
+        RedeemCommand redeem = new RedeemCommand(this);
+        getCommand("resgatar").setExecutor(redeem);
+        AdminCommand admin = new AdminCommand(this);
+        getCommand("aredeem").setExecutor(admin);
+        getCommand("aredeem").setTabCompleter(admin);
+    }
+
+    @Override
+    public void onDisable() {
+        getServer().getMessenger().unregisterIncomingPluginChannel(this);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this);
+        if (service != null) {
+            service.stop();
+            service = null;
+        }
+        instance = null;
+    }
+
+    /** Relê o config.yml. */
+    public void reloadSettings() {
+        reloadConfig();
+        settings.read(getConfig());
+    }
+
+    public RedeemConfig settings() {
+        return settings;
+    }
+
+    public RedeemService service() {
+        return service;
+    }
+
+    public ClientBridge bridge() {
+        return bridge;
+    }
+
+    /** Roda na thread principal: agora, se já estiver nela, ou no próximo tick. */
+    public void sync(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else if (isEnabled()) {
+            getServer().getScheduler().runTask(this, task);
+        }
+    }
+
+    public void warn(String message, Throwable t) {
+        getLogger().log(Level.WARNING, message, t);
+    }
+}

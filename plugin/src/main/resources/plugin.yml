@@ -1,0 +1,23 @@
+name: AkashicRedeemCode
+main: com.akashic.redeemcode.server.AkashicRedeemPlugin
+version: ${version}
+author: Akashic
+description: Resgate de códigos com banco SQLite/MySQL, limite de tentativas e tela própria no mod AkashicRedeemCode.
+commands:
+  resgatar:
+    description: Abre a tela de resgate ou resgata um código.
+    usage: /resgatar [código]
+    aliases: [redeem, codigo]
+    permission: akashicredeemcode.use
+  aredeem:
+    description: Administração dos códigos.
+    usage: /aredeem
+    aliases: [akashicredeem, codigoadmin]
+    permission: akashicredeemcode.admin
+permissions:
+  akashicredeemcode.use:
+    description: Resgatar códigos.
+    default: true
+  akashicredeemcode.admin:
+    description: Criar, editar e auditar códigos.
+    default: op

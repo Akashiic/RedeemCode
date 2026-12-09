@@ -7,66 +7,68 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+import org.bukkit.util.StringUtil;
+
 import com.akashic.redeemcode.common.CodeFormat;
-import com.akashic.redeemcode.common.network.PacketOpenScreen;
-import com.akashic.redeemcode.common.network.RedeemNetwork;
+import com.akashic.redeemcode.server.AkashicRedeemPlugin;
 import com.akashic.redeemcode.server.RedeemConfig;
-import com.akashic.redeemcode.server.RedeemServer;
 import com.akashic.redeemcode.server.RedeemService;
 import com.akashic.redeemcode.server.storage.RedeemCodeData;
 import com.akashic.redeemcode.server.storage.RedemptionEntry;
 import com.akashic.redeemcode.server.storage.SqlRedeemRepository;
 
-import net.minecraft.command.CommandBase;
-import net.minecraft.command.ICommandSender;
-import net.minecraft.command.WrongUsageException;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.util.ChatComponentText;
-
-/** {@code /aredeem}: administração dos códigos. Nível de OP 3 (ou a permissão que o Crucible mapear). */
-public final class CommandRedeemAdmin extends CommandBase {
+/** {@code /aredeem}: administração dos códigos. Permissão {@code akashicredeemcode.admin}. */
+public final class AdminCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBS = Arrays.asList("create", "delete", "list", "info", "enable", "disable",
             "setuses", "setexpire", "addreward", "delreward", "rewards", "history", "reset", "open", "reload");
 
-    @Override
-    public String getCommandName() {
-        return "aredeem";
+    private final AkashicRedeemPlugin plugin;
+
+    public AdminCommand(AkashicRedeemPlugin plugin) {
+        this.plugin = plugin;
     }
 
     @Override
-    public List getCommandAliases() {
-        return Arrays.asList("akashicredeem", "codigoadmin");
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        try {
+            execute(sender, args);
+        } catch (UsageException e) {
+            send(sender, "&c" + e.getMessage());
+        }
+        return true;
     }
 
-    @Override
-    public int getRequiredPermissionLevel() {
-        return 3;
-    }
-
-    @Override
-    public String getCommandUsage(ICommandSender sender) {
-        return "/aredeem <" + join(SUBS, "|") + ">";
-    }
-
-    @Override
-    public void processCommand(final ICommandSender sender, String[] args) {
+    private void execute(final CommandSender sender, String[] args) {
         if (args.length == 0) {
             help(sender);
             return;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
-        RedeemService service = RedeemServer.get().getService();
+        RedeemService service = plugin.service();
         if ("reload".equals(sub)) {
-            RedeemServer.get().getConfig().reload();
-            send(sender, RedeemServer.get().getConfig().messageReloaded);
+            plugin.reloadSettings();
+            send(sender, plugin.settings().messageReloaded);
             return;
         }
         if ("open".equals(sub)) {
             need(args, 2, "/aredeem open <jogador>");
-            EntityPlayerMP target = getPlayer(sender, args[1]);
-            RedeemNetwork.sendTo(target, new PacketOpenScreen());
-            send(sender, "&aTela aberta para " + target.getCommandSenderName() + ".");
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) {
+                throw new UsageException("Jogador " + args[1] + " não está online.");
+            }
+            if (!plugin.bridge().hasMod(target)) {
+                send(sender, "&e" + target.getName() + " não está com o mod AkashicRedeemCode. Ele pode usar /resgatar <código>.");
+                return;
+            }
+            plugin.bridge().openScreen(target);
+            send(sender, "&aTela aberta para " + target.getName() + ".");
             return;
         }
         if ("list".equals(sub)) {
@@ -92,7 +94,7 @@ public final class CommandRedeemAdmin extends CommandBase {
         need(args, 2, "/aredeem " + sub + " <código> ...");
         final String code = CodeFormat.normalize(args[1]);
         if (!CodeFormat.isValid(code)) {
-            throw new WrongUsageException("Código inválido. Use A-Z, 0-9, _ e -, até " + CodeFormat.MAX_LENGTH + " caracteres.");
+            throw new UsageException("Código inválido. Use A-Z, 0-9, _ e -, até " + CodeFormat.MAX_LENGTH + " caracteres.");
         }
 
         if ("create".equals(sub)) {
@@ -143,7 +145,7 @@ public final class CommandRedeemAdmin extends CommandBase {
             need(args, 3, "/aredeem addreward <código> <command:...|item:modid:nome:meta:qtd|message:...>");
             final String reward = joinFrom(args, 2);
             if (reward.indexOf(':') <= 0) {
-                throw new WrongUsageException("Recompensa precisa de tipo, ex.: command:eco give {player} 100");
+                throw new UsageException("Recompensa precisa de tipo, ex.: command:eco give {player} 100");
             }
             run(service, sender, new Job() {
                 @Override
@@ -160,7 +162,7 @@ public final class CommandRedeemAdmin extends CommandBase {
             });
         } else if ("delreward".equals(sub)) {
             need(args, 3, "/aredeem delreward <código> <número>");
-            final int index = parseIntBounded(sender, args[2], 1, 1000) - 1;
+            final int index = parseIndex(args[2]) - 1;
             run(service, sender, new Job() {
                 @Override
                 public List<String> run(SqlRedeemRepository repo) throws Exception {
@@ -228,17 +230,20 @@ public final class CommandRedeemAdmin extends CommandBase {
     }
 
     @Override
-    public List addTabCompletionOptions(ICommandSender sender, String[] args) {
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> out = new ArrayList<String>();
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, SUBS.toArray(new String[0]));
+            StringUtil.copyPartialMatches(args[0], SUBS, out);
+        } else if (args.length == 2 && "open".equalsIgnoreCase(args[0])) {
+            List<String> names = new ArrayList<String>();
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                names.add(p.getName());
+            }
+            StringUtil.copyPartialMatches(args[1], names, out);
+        } else if (args.length == 3 && "addreward".equalsIgnoreCase(args[0])) {
+            StringUtil.copyPartialMatches(args[2], Arrays.asList("command:", "player_command:", "item:", "message:", "broadcast:"), out);
         }
-        if (args.length == 2 && "open".equalsIgnoreCase(args[0])) {
-            return getListOfStringsMatchingLastWord(args, net.minecraft.server.MinecraftServer.getServer().getAllUsernames());
-        }
-        if (args.length == 3 && "addreward".equalsIgnoreCase(args[0])) {
-            return getListOfStringsMatchingLastWord(args, "command:", "player_command:", "item:", "message:", "broadcast:");
-        }
-        return null;
+        return out;
     }
 
     // ------------------------------------------------------------------ util
@@ -247,7 +252,7 @@ public final class CommandRedeemAdmin extends CommandBase {
         List<String> run(SqlRedeemRepository repo) throws Exception;
     }
 
-    private static void run(RedeemService service, final ICommandSender sender, final Job job) {
+    private void run(RedeemService service, final CommandSender sender, final Job job) {
         if (service == null) {
             send(sender, "&cServiço de resgate indisponível.");
             return;
@@ -256,7 +261,7 @@ public final class CommandRedeemAdmin extends CommandBase {
             @Override
             public void run(SqlRedeemRepository repo) throws Exception {
                 final List<String> out = job.run(repo);
-                RedeemServer.get().runOnMainThread(new Runnable() {
+                plugin.sync(new Runnable() {
                     @Override
                     public void run() {
                         for (String line : out) {
@@ -273,7 +278,7 @@ public final class CommandRedeemAdmin extends CommandBase {
         });
     }
 
-    private static void help(ICommandSender s) {
+    private static void help(CommandSender s) {
         send(s, "&6AkashicRedeemCode &7- comandos:");
         send(s, " &e/aredeem create <código> [usos|-1] [7d|12h|30m|never]");
         send(s, " &e/aredeem addreward <código> <recompensa> &7| delreward <código> <nº>");
@@ -283,8 +288,8 @@ public final class CommandRedeemAdmin extends CommandBase {
         send(s, " &7Recompensas: command:..., player_command:..., item:modid:nome:meta:qtd, message:..., broadcast:...");
     }
 
-    private static void send(ICommandSender sender, String msg) {
-        sender.addChatMessage(new ChatComponentText(RedeemConfig.color(msg)));
+    private static void send(CommandSender sender, String msg) {
+        sender.sendMessage(RedeemConfig.color(msg));
     }
 
     private static List<String> lines(String... l) {
@@ -293,7 +298,19 @@ public final class CommandRedeemAdmin extends CommandBase {
 
     private static void need(String[] args, int n, String usage) {
         if (args.length < n) {
-            throw new WrongUsageException(usage);
+            throw new UsageException(usage);
+        }
+    }
+
+    private static int parseIndex(String s) {
+        try {
+            int v = Integer.parseInt(s);
+            if (v < 1 || v > 1000) {
+                throw new UsageException("Número fora do intervalo: " + s);
+            }
+            return v;
+        } catch (NumberFormatException e) {
+            throw new UsageException("Número inválido: " + s);
         }
     }
 
@@ -302,7 +319,7 @@ public final class CommandRedeemAdmin extends CommandBase {
             int v = Integer.parseInt(s);
             return v < 0 ? -1 : v;
         } catch (NumberFormatException e) {
-            throw new WrongUsageException("Número de usos inválido: " + s);
+            throw new UsageException("Número de usos inválido: " + s);
         }
     }
 
@@ -313,13 +330,13 @@ public final class CommandRedeemAdmin extends CommandBase {
             return 0L;
         }
         if (v.length() < 2) {
-            throw new WrongUsageException("Validade inválida: " + s + " (use 30m, 12h, 7d, never)");
+            throw new UsageException("Validade inválida: " + s + " (use 30m, 12h, 7d, never)");
         }
         long n;
         try {
             n = Long.parseLong(v.substring(0, v.length() - 1));
         } catch (NumberFormatException e) {
-            throw new WrongUsageException("Validade inválida: " + s);
+            throw new UsageException("Validade inválida: " + s);
         }
         long unit;
         switch (v.charAt(v.length() - 1)) {
@@ -327,7 +344,7 @@ public final class CommandRedeemAdmin extends CommandBase {
             case 'h': unit = 3_600_000L; break;
             case 'd': unit = 86_400_000L; break;
             case 'w': unit = 604_800_000L; break;
-            default: throw new WrongUsageException("Validade inválida: " + s + " (use m, h, d ou w)");
+            default: throw new UsageException("Validade inválida: " + s + " (use m, h, d ou w)");
         }
         return System.currentTimeMillis() + n * unit;
     }
@@ -369,5 +386,12 @@ public final class CommandRedeemAdmin extends CommandBase {
             sb.append(s);
         }
         return sb.toString();
+    }
+
+    /** Erro de uso: a mensagem vai para quem digitou o comando. */
+    static final class UsageException extends RuntimeException {
+        UsageException(String message) {
+            super(message);
+        }
     }
 }

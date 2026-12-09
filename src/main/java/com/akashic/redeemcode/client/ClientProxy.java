@@ -32,7 +32,6 @@ public final class ClientProxy extends CommonProxy {
 
     @Override
     public void preInit(FMLPreInitializationEvent event) {
-        super.preInit(event);
         File file = new File(event.getModConfigurationDirectory(), "akashicredeemcode-client.cfg");
         Configuration cfg = new Configuration(file);
         cfg.load();
@@ -45,7 +44,7 @@ public final class ClientProxy extends CommonProxy {
 
     @Override
     public void init(FMLInitializationEvent event) {
-        super.init(event);
+        ClientNetwork.init();
         openKey = new KeyBinding("key.akashicredeemcode.open", Keyboard.KEY_K, "key.categories.akashicredeemcode");
         ClientRegistry.registerKeyBinding(openKey);
         FMLCommonHandler.instance().bus().register(this);
@@ -62,7 +61,12 @@ public final class ClientProxy extends CommonProxy {
     public void onKey(InputEvent.KeyInputEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
         if (openKey != null && openKey.isPressed() && mc.currentScreen == null && mc.thePlayer != null) {
-            openScreen();
+            if (ClientNetwork.isServerReady()) {
+                openScreen();
+            } else {
+                mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
+                        "\u00a7cEste servidor não tem o sistema de resgate (plugin AkashicRedeemCode)."));
+            }
         }
     }
 
