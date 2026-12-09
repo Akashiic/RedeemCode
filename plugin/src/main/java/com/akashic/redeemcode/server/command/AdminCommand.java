@@ -833,23 +833,36 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
         if ("ilimitado".equals(s) || "infinito".equals(s) || "-1".equals(s)) {
             return -1;
         }
+        int v;
         try {
-            int v = Integer.parseInt(s);
-            return v <= 0 ? -1 : v;
+            v = Integer.parseInt(s);
         } catch (NumberFormatException e) {
             throw new UsageException("Número de usos inválido: " + s);
         }
+        if (v <= 0) {
+            // Antes 0 virava "ilimitado" sem aviso: o oposto do que quem digita 0 espera.
+            throw new UsageException("Usos precisa ser 1 ou mais. Para sem limite, use: ilimitado");
+        }
+        return v;
     }
 
     /** "nunca" ou duração: 30s, 10m, 12h, 3d, 2w. Devolve o instante de expiração (0 = nunca). */
     static long parseExpire(String v) {
+        return parseExpire(v, System.currentTimeMillis());
+    }
+
+    static long parseExpire(String v, long now) {
         if ("never".equals(v) || "nunca".equals(v) || "0".equals(v)) {
             return 0L;
         }
         if (!DURATION.matcher(v).matches()) {
             throw new UsageException("Tempo inválido: " + v + " (use 30s, 10m, 12h, 3d, 2w ou nunca)");
         }
-        long n = Long.parseLong(v.substring(0, v.length() - 1));
+        String digits = v.substring(0, v.length() - 1);
+        if (digits.length() > 6) {
+            throw new UsageException("Tempo grande demais: " + v + " (máximo 999999 de cada unidade)");
+        }
+        long n = Long.parseLong(digits);
         long unit;
         switch (v.charAt(v.length() - 1)) {
             case 's': unit = 1_000L; break;
@@ -858,7 +871,8 @@ public final class AdminCommand implements CommandExecutor, TabCompleter {
             case 'd': unit = 86_400_000L; break;
             default: unit = 604_800_000L; break;
         }
-        return System.currentTimeMillis() + n * unit;
+        // Até 999999 semanas: cabe com folga num long, sem estourar para negativo (que viraria "nunca").
+        return now + n * unit;
     }
 
     private static String state(RedeemCodeData d, long now) {

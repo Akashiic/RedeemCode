@@ -72,14 +72,19 @@ final class Chat {
             }
         }
 
-        private static String esc(String s) {
+        static String esc(String s) {
             StringBuilder sb = new StringBuilder(s.length() + 8);
             for (int i = 0; i < s.length(); i++) {
                 char c = s.charAt(i);
                 if (c == '"' || c == '\\') {
-                    sb.append('\\');
+                    sb.append('\\').append(c);
+                } else if (c == '\n') {
+                    sb.append("\\n");
+                } else if (c < 0x20) {
+                    sb.append(String.format("\\u%04x", (int) c));
+                } else {
+                    sb.append(c);
                 }
-                sb.append(c);
             }
             return sb.toString();
         }

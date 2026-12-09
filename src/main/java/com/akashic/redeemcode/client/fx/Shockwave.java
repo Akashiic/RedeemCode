@@ -76,14 +76,27 @@ public final class Shockwave {
             int vs = shader(GL20.GL_VERTEX_SHADER, VERTEX);
             int fs = shader(GL20.GL_FRAGMENT_SHADER, FRAGMENT);
             if (vs == 0 || fs == 0) {
+                if (vs != 0) {
+                    GL20.glDeleteShader(vs);
+                }
+                if (fs != 0) {
+                    GL20.glDeleteShader(fs);
+                }
                 return 0;
             }
             int p = GL20.glCreateProgram();
             GL20.glAttachShader(p, vs);
             GL20.glAttachShader(p, fs);
             GL20.glLinkProgram(p);
-            if (GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
+            boolean linked = GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) != GL11.GL_FALSE;
+            // Os shaders já estão no programa (ou falharam): não precisam ficar ocupando memória da placa.
+            GL20.glDetachShader(p, vs);
+            GL20.glDetachShader(p, fs);
+            GL20.glDeleteShader(vs);
+            GL20.glDeleteShader(fs);
+            if (!linked) {
                 AkashicRedeemCode.LOG.warn("Shader da onda de choque não linkou: {}", GL20.glGetProgramInfoLog(p, 2048));
+                GL20.glDeleteProgram(p);
                 return 0;
             }
             uScene = GL20.glGetUniformLocation(p, "scene");
@@ -107,6 +120,7 @@ public final class Shockwave {
         GL20.glCompileShader(s);
         if (GL20.glGetShaderi(s, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE) {
             AkashicRedeemCode.LOG.warn("Shader não compilou: {}", GL20.glGetShaderInfoLog(s, 2048));
+            GL20.glDeleteShader(s);
             return 0;
         }
         return s;

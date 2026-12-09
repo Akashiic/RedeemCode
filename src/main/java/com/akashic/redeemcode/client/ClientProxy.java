@@ -83,7 +83,8 @@ public final class ClientProxy extends CommonProxy {
 
     public static void openScreen() {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer != null) {
+        // Reabrir por cima zeraria o que o jogador digitou e cortaria um resgate em andamento.
+        if (mc.thePlayer != null && !(mc.currentScreen instanceof GuiRedeemCode)) {
             mc.displayGuiScreen(new GuiRedeemCode());
         }
     }

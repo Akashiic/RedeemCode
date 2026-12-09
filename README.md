@@ -39,14 +39,14 @@ Permissões: `akashicredeemcode.use` (todos) e `akashicredeemcode.admin` (OP por
 /aredeem codigo SKYBLOCK2027                 painel com atalhos
 /aredeem codigo SKYBLOCK2027 add itens       abre um baú: coloque os itens e feche (NBT de mods preservado)
 /aredeem codigo SKYBLOCK2027 add comando /eco give %player% 50000
-/aredeem codigo SKYBLOCK2027 edit itens      baú com os itens atuais; o que ficar nele é salvo
+/aredeem codigo SKYBLOCK2027 edit itens      baú com os itens atuais: clique num item para remover, coloque novos nos espaços vazios
 ```
 
 Em `criar`, os argumentos depois do código são opcionais e podem vir em qualquer ordem:
 
 - **tempo:** `30s`, `10m`, `12h`, `3d`, `2w` ou `nunca` (padrão).
 - **mundo:** `aqui` (mundo atual), `grupo` (grupos do mundo atual), `todos` (padrão), `grupo:nome`, `mundo:nome` ou só o nome. Vários com vírgula.
-- **usos:** número ou `ilimitado` (padrão).
+- **usos:** número (1 ou mais) ou `ilimitado` (padrão).
 
 Ações de `/aredeem codigo <CÓDIGO>`: `add itens|comando|mensagem|anuncio`, `edit itens`, `recompensas`, `remover <nº>`, `tempo`, `mundo`, `usos`, `ativar`, `desativar`, `historico`, `resetar <jogador>`, `apagar`.
 
@@ -69,7 +69,11 @@ broadcast:&e{player} resgatou um código!  mensagem para todos
 CONSOLE_COMMAND:...                       formato antigo do mRedeem, aceito como command:
 ```
 
-Itens que não cabem no inventário caem no chão (o jogador é avisado). Se o jogador sair no meio do resgate, as recompensas ficam pendentes e são entregues no próximo login.
+Itens que não cabem no inventário caem no chão (o jogador é avisado). Se o jogador sair no meio do resgate, ou o servidor desligar entre a gravação no banco e a entrega, as recompensas ficam pendentes e são entregues no próximo login.
+
+O baú de itens é sempre um molde: os itens que você coloca voltam para o seu inventário ao fechar e o código guarda cópias. No `edit itens`, clicar num item atual remove a recompensa sem entregá-lo a você.
+
+Em servidor offline (pirata), recompensas `command:` e itens com NBT não são executados para jogadores cujo nome tenha caracteres fora de `A-Z a-z 0-9 _`, para que um nome como `@a` não vire seletor no console. O caso aparece no log.
 
 ## O que mudou em relação ao mRedeem
 
